@@ -44,10 +44,12 @@ def plot_net(net,gt_data=None, iters=None, color=False):
                      ], torch.eye(2), torch.zeros(2))
     old_polys = queue.Queue()
     old_polys.put(init_poly)
+    inactive_neurones_count = 0
 
     for h in range(HIDDEN_NUM):
         # these are newly created subpolys of the previous
         new_polys = queue.Queue()
+        inactive_neurones = set(range(HIDDEN_DIM))
         while not old_polys.empty():
             P = old_polys.get()        
             P.W = net.layers[h].weight @ P.W
@@ -70,14 +72,17 @@ def plot_net(net,gt_data=None, iters=None, color=False):
                 while not sub_polys.empty():
                     sub_poly = sub_polys.get()
                     split = cut_poly(sub_poly, l, i)
+                    if len(split) > 1:
+                        inactive_neurones.discard(i)
                     new_sub_polys.queue.extend(split)
                 sub_polys = new_sub_polys
             new_polys.queue += sub_polys.queue
 
         old_polys = new_polys
+        inactive_neurones_count += len(inactive_neurones)
 
     plotPolygones(old_polys.queue,outlayer=HIDDEN_NUM+1,nn=net,color=color)
-    plt.title(f"iteration {iters+1}")
+    plt.title(f"iteration {iters+1} - {inactive_neurones_count} inactive neurones")
     if iters is not None:
         plt.savefig(f"ANN_bg/{iters+1}.png",bbox_inches='tight',dpi=320)
     if gt_data is not None:
@@ -85,7 +90,7 @@ def plot_net(net,gt_data=None, iters=None, color=False):
         XX,YY,Z = gt_data
         plt.contourf(XX, YY, Z, 100)
         plotPolygones(old_polys.queue,outlayer=HIDDEN_NUM+1,nn=None,color=color)
-        plt.title(f"groundtruth iteration {iters+1}")
+        plt.title(f"groundtruth iteration {iters+1} - {inactive_neurones_count} inactive neurones")
         if iters is not None:
             plt.savefig(f"gt_bg/gt_{iters+1}.png",bbox_inches='tight',dpi=320)
     return len(old_polys.queue)

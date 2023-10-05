@@ -1,7 +1,7 @@
 import cv2
 import os
 
-def createVideo(base_name, image_dir = './', video_duration_seconds = 10, extension = '.png'):
+def createVideo(base_name, image_dir = './', video_duration_seconds = 30, extension = '.png'):
 
     # Get a list of all PNG files in the directory
     image_files = [f for f in os.listdir(image_dir) if f.startswith(base_name) and f.endswith(extension)]
