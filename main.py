@@ -13,11 +13,6 @@ from neuralNet import Net
 from videoCreator import createVideo
 import argparse
 
-HIDDEN_NUM = 2
-HIDDEN_DIM = 10
-TRAININGITERS = 500
-NETPLOTS = 20
-BATCHSIZE = 128
 
 np.set_printoptions(precision=3)
 
@@ -82,7 +77,7 @@ def plot_net(net,gt_data=None, iters=None, color=False):
         old_polys = new_polys
 
     plotPolygones(old_polys.queue,outlayer=HIDDEN_NUM+1,nn=net,color=color)
-    plt.title(f"iteration {iters}")
+    plt.title(f"iteration {iters+1}")
     if iters is not None:
         plt.savefig(f"ANN_bg/{iters+1}.png",bbox_inches='tight',dpi=320)
     if gt_data is not None:
