@@ -2,6 +2,8 @@ import torch
 import numpy as np
 from matplotlib import pyplot as plt
 from neuralNet import Net
+from numba import njit
+
 
 def crange(start, stop, modulo):
     index = start
@@ -58,13 +60,24 @@ class line:
     def compute_intersection(self, l):
         b = self.b - l.b if self.atInfinity == False else self.b
         A = torch.stack([-self.v,l.v],dim=1)
-        try:
-            t,_ = torch.linalg.solve(A,b)
-            if not self.valid_t(t):                
-                return None
-            return point(self(t), atInfinity = self.atInfinity)
-        except torch._C._LinAlgError as e:
+        d = (A[0,0]*A[1,1] - A[1,0]*A[0,1])
+        if d == 0:
             return None
+        t = (A[1,1]*b[0] - A[0,1] * b[1])/d
+        if not self.valid_t(t):                
+            return None        
+        return point(self(t), atInfinity = self.atInfinity)
+    # def compute_intersection(self, l):
+    #     b = self.b - l.b if self.atInfinity == False else self.b
+    #     A = torch.stack([-self.v,l.v],dim=1)
+    #     try:
+    #         t,_ = torch.linalg.solve(A,b)
+    #         if not self.valid_t(t):                
+    #             return None
+    #         return point(self(t), atInfinity = self.atInfinity)
+    #     except torch._C._LinAlgError as e:
+    #         return None
+
 
 
 class poly:
@@ -85,6 +98,7 @@ class poly:
         for i,_ in enumerate(self.nodes):
             yield self.get_line(i)
 
+    @njit
     @torch.no_grad()
     def contains(self,X):        
         out = torch.ones(X.shape[0], dtype=torch.bool)

@@ -31,12 +31,14 @@ def parse_args():
                         help="Batch size")
     parser.add_argument("--workingDir", type=str, required=True,
                         help="Working directory path")
+    parser.add_argument("--lr", type=float,
+                        help="explicit learningrate")
 
     args = parser.parse_args()
     return args
 
 
-    
+
 @torch.no_grad()
 def plot_net(net,gt_data=None, iters=None, color=False):
     init_poly = poly([
@@ -198,7 +200,10 @@ def main():
         
     net = Net(HIDDEN_DIM,HIDDEN_NUM)
     plot_net(net,gt_data = (XX, YY, Z), iters=-1)
-    lr = tuneLr()
+    if args.lr == None:
+        lr = tuneLr()
+    else:
+        lr = args.lr
     print(f"using learningrate={lr}")
     optimizer = torch.optim.SGD(net.parameters(), lr=lr, momentum=0.9)
     # not sure if the scheduler actually has to be reconstructed.
