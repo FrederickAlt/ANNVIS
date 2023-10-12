@@ -59,26 +59,13 @@ class line:
     @torch.no_grad()
     def compute_intersection(self, l):
         b = self.b - l.b if self.atInfinity == False else self.b
-        A = torch.stack([-self.v,l.v],dim=1)
-        d = (A[0,0]*A[1,1] - A[1,0]*A[0,1])
+        d = (-self.v[0]*l.v[1] + self.v[1]*l.v[0])
         if d == 0:
             return None
-        t = (A[1,1]*b[0] - A[0,1] * b[1])/d
+        t = (l.v[1]*b[0] - l.v[0] * b[1])/d
         if not self.valid_t(t):                
             return None        
         return point(self(t), atInfinity = self.atInfinity)
-    # def compute_intersection(self, l):
-    #     b = self.b - l.b if self.atInfinity == False else self.b
-    #     A = torch.stack([-self.v,l.v],dim=1)
-    #     try:
-    #         t,_ = torch.linalg.solve(A,b)
-    #         if not self.valid_t(t):                
-    #             return None
-    #         return point(self(t), atInfinity = self.atInfinity)
-    #     except torch._C._LinAlgError as e:
-    #         return None
-
-
 
 class poly:
     def __init__(self, pointlist : list[point], weights : torch.tensor, bias : torch.tensor):
@@ -190,7 +177,6 @@ def plotLine(line,color='blue'):
 @torch.no_grad()
 def cut_poly(p : poly, l : line, n):
     w_n = p.W[n,:]
-    b_n = p.b[n]
     cuts = []
     for i, poly_line in enumerate(p.get_lines()):
         cut = poly_line.compute_intersection(l)

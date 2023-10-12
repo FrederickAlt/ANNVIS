@@ -2,7 +2,7 @@ import torch
 import queue
 import numpy as np
 import matplotlib
-import sys,os
+import os
 from matplotlib import pyplot as plt
 from torch import nn
 from math import pi
@@ -11,6 +11,10 @@ from geometry import point, poly, cut_poly, compute_new_kink, plotPolygones
 from perlinNoise import generate_fractal_noise_2d
 from neuralNet import Net
 from videoCreator import createVideo
+from line_profiler import LineProfiler
+from line_profiler_decorator import profiler
+from torch.utils.data import BatchSampler, RandomSampler
+from numba import njit
 import argparse
 
 
@@ -38,8 +42,8 @@ def parse_args():
     return args
 
 
-
 @torch.no_grad()
+@profiler
 def plot_net(net,gt_data=None, iters=None, color=False):
     init_poly = poly([
         point([10.0, 10.0]), point([10.0, -10.0]), point([-10.0, -10.0]), point([-10.0, 10.0])
@@ -101,8 +105,8 @@ def plot_net(net,gt_data=None, iters=None, color=False):
 
 class CustomDataset(Dataset):
     def __init__(self, x_data, y_data):
-        self.x_data = x_data
-        self.y_data = y_data
+        self.x_data = torch.from_numpy(x_data.astype(np.float32))
+        self.y_data = torch.from_numpy(y_data.astype(np.float32))
         self.length = len(x_data)
 
     def __len__(self):
@@ -111,11 +115,12 @@ class CustomDataset(Dataset):
     def __getitem__(self, index):
         x = self.x_data[index]
         y = self.y_data[index]
-        return torch.tensor(x, dtype=torch.float32), torch.tensor(y, dtype=torch.float32)
+        return x,y
 
 
 def main():
     global optimizer, scheduler
+    print("generating noise")
     noise = generate_fractal_noise_2d([2000,2000],[2,2],octaves=2,persistence=.5)
     XX, YY = np.meshgrid(np.arange(-10, 10, .01),
                                 np.arange(-10, 10, .01))
@@ -126,7 +131,8 @@ def main():
 
     loss_fn = nn.MSELoss()
     custom_dataset = CustomDataset(data, y)
-    data_loader = DataLoader(custom_dataset, batch_size=BATCHSIZE, shuffle=True)
+    data_loader = DataLoader(custom_dataset, 
+                             sampler=BatchSampler(RandomSampler(custom_dataset), batch_size=BATCHSIZE,drop_last=False))
 
     # find the points where we draw the polygones by integrating the learningratescheduler and taking squareroot
     # seems to work somewhat okay to generate the frames
@@ -152,6 +158,7 @@ def main():
         
         net.train()
         return np.mean(losses)
+
 
     def training_iteration(net, iters, batch, loss_running_mean = .95, net_creation_iters=net_creation_iters):   
         global optimizer, scheduler
@@ -185,7 +192,7 @@ def main():
             # not sure if the scheduler actually has to be reconstructed.
             scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer,TRAININGITERS)
             for iters, batch in enumerate(data_loader):
-                if not training_iteration(net,iters,batch,net_creation_iters=[]):
+                if not training_iteration(net,iters,batch,net_creation_iters=np.array([])):
                     break
             
             test_losses.append(get_loss(net))
@@ -200,8 +207,8 @@ def main():
         
     net = Net(HIDDEN_DIM,HIDDEN_NUM)
     plot_net(net,gt_data = (XX, YY, Z), iters=-1)
-    if args.lr == None:
-        lr = tuneLr()
+    if args.lr == None:        
+        lr = tuneLr()        
     else:
         lr = args.lr
     print(f"using learningrate={lr}")
