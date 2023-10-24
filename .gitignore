@@ -8,6 +8,9 @@ build/
 # C extensions
 *.so
 
+*.png
+*.mp4
+
 # Distribution / packaging
 .Python
 build/
