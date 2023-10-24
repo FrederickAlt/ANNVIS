@@ -1,1 +1,24 @@
-import main
+import ctypes
+from neuralNet import Net
+
+net = Net(3,3)
+
+# Load the shared library (replace 'my_c_library' with your actual library name)
+my_library = ctypes.CDLL('./test.so')
+
+# Create a list of sample 3D NumPy arrays and their shapes
+arrays = [p.detach().contiguous().numpy() for p in net.parameters()]
+
+# Convert the shapes to a flat list
+shapes_c = [arr.reshape(arr.shape[0],-1).ctypes.shape_as(ctypes.c_int32) for arr in arrays]
+
+# Convert the array data to pointers
+buffer_list = [arr.ctypes.data_as(ctypes.POINTER(ctypes.c_float)) for arr in arrays]
+
+# Convert the lists to C-compatible data types
+num_arrays = len(arrays)
+shapes_ptr = (ctypes.POINTER(ctypes.c_int32) * num_arrays)(*shapes_c)
+buffers_ptr = (ctypes.POINTER(ctypes.c_float) * num_arrays)(*buffer_list)
+
+# Call the C++ function
+my_library.process_numpy_arrays(num_arrays, shapes_ptr, buffers_ptr)

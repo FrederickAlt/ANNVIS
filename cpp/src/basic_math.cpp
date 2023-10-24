@@ -7,6 +7,11 @@ matrix::matrix(int rows, int cols) : rows(rows), cols(cols) {
     data = new double[rows * cols];
 }
 
+matrix::matrix(int rows, int cols, double* buf) : rows(rows), cols(cols) {
+    data = new double[rows * cols];
+    std::memcpy(data, buf, rows * cols);
+}
+
 matrix::~matrix() {
     delete[] data;
 }
@@ -51,4 +56,29 @@ double* matrix::operator[](int i) const {
 }
 
 vector::vector(int rows) : matrix(rows, 1) {
+}
+
+double vector::operator[](int i) const
+{
+    return matrix::operator[](i)[0];
+}
+
+double& vector::operator[](int i)
+{
+    return matrix::operator[](i)[0];
+}
+
+//find the level sets of the components of the affine linear function f(x) = Wx + b
+void affine_linear::find_level_sets(line *l)
+{
+    for(int i = 0; i< W.rows; i++)
+    {
+        vector& v = l[i].v;
+        vector& c = l[i].b;
+
+        v[0] = 1;
+        v[1] = W[i*W.cols][0]/W[i*W.cols][1];
+        c[0] = 0;
+        c[1] = -b[i]/W[i*W.cols][1];
+    }
 }

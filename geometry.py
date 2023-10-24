@@ -2,8 +2,6 @@ import torch
 import numpy as np
 from matplotlib import pyplot as plt
 from neuralNet import Net
-from numba import njit
-
 
 def crange(start, stop, modulo):
     index = start
@@ -85,7 +83,6 @@ class poly:
         for i,_ in enumerate(self.nodes):
             yield self.get_line(i)
 
-    @njit
     @torch.no_grad()
     def contains(self,X):        
         out = torch.ones(X.shape[0], dtype=torch.bool)

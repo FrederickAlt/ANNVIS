@@ -11,10 +11,7 @@ from geometry import point, poly, cut_poly, compute_new_kink, plotPolygones
 from perlinNoise import generate_fractal_noise_2d
 from neuralNet import Net
 from videoCreator import createVideo
-from line_profiler import LineProfiler
-from line_profiler_decorator import profiler
 from torch.utils.data import BatchSampler, RandomSampler
-from numba import njit
 import argparse
 
 
@@ -43,7 +40,6 @@ def parse_args():
 
 
 @torch.no_grad()
-@profiler
 def plot_net(net,gt_data=None, iters=None, color=False):
     init_poly = poly([
         point([10.0, 10.0]), point([10.0, -10.0]), point([-10.0, -10.0]), point([-10.0, 10.0])
@@ -87,7 +83,7 @@ def plot_net(net,gt_data=None, iters=None, color=False):
         old_polys = new_polys
         inactive_neurones_count += len(inactive_neurones)
 
-    plotPolygones(old_polys.queue,outlayer=HIDDEN_NUM+1,nn=net,color=color)
+    plotPolygones(list(old_polys.queue),outlayer=HIDDEN_NUM+1,nn=net,color=color)
     plt.title(f"iteration {iters+1} - {inactive_neurones_count} inactive neurones")
     if iters is not None:
         plt.savefig(f"ANN_bg/{iters+1}.png",bbox_inches='tight',dpi=320)
@@ -95,7 +91,7 @@ def plot_net(net,gt_data=None, iters=None, color=False):
         plt.figure(figsize=(10, 10))
         XX,YY,Z = gt_data
         plt.contourf(XX, YY, Z, 100)
-        plotPolygones(old_polys.queue,outlayer=HIDDEN_NUM+1,nn=None,color=color)
+        plotPolygones(list(old_polys.queue),outlayer=HIDDEN_NUM+1,nn=None,color=color)
         plt.title(f"groundtruth iteration {iters+1} - {inactive_neurones_count} inactive neurones")
         if iters is not None:
             plt.savefig(f"gt_bg/gt_{iters+1}.png",bbox_inches='tight',dpi=320)
@@ -221,25 +217,25 @@ def main():
             break
 
 
-if __name__ == "__main__":
-    matplotlib.use('Agg')
-    args = parse_args()
 
-    HIDDEN_NUM = args.hidden_num
-    HIDDEN_DIM = args.hidden_dim
-    TRAININGITERS = args.iters
-    NETPLOTS = args.netplots
-    BATCHSIZE = args.batchsize
-    if not os.path.exists(args.workingDir):
-        os.makedirs(args.workingDir)
-    os.chdir(args.workingDir)
+matplotlib.use('Agg')
+args = parse_args()
 
-    if os.path.exists('ANN_bg'):
-        os.system('rm -r ANN_bg')
-    os.mkdir('ANN_bg')
-    if os.path.exists('gt_bg'):
-        os.system('rm -r gt_bg')
-    os.mkdir('gt_bg')
-    main()
-    createVideo('',image_dir='ANN_bg/')
-    createVideo('gt_',image_dir='gt_bg/')
+HIDDEN_NUM = args.hidden_num
+HIDDEN_DIM = args.hidden_dim
+TRAININGITERS = args.iters
+NETPLOTS = args.netplots
+BATCHSIZE = args.batchsize
+if not os.path.exists(args.workingDir):
+    os.makedirs(args.workingDir)
+os.chdir(args.workingDir)
+
+if os.path.exists('ANN_bg'):
+    os.system('rm -r ANN_bg')
+os.mkdir('ANN_bg')
+if os.path.exists('gt_bg'):
+    os.system('rm -r gt_bg')
+os.mkdir('gt_bg')
+main()
+createVideo('',image_dir='ANN_bg/')
+createVideo('gt_',image_dir='gt_bg/')
