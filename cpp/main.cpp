@@ -1,4 +1,5 @@
 // my_c_library.cpp
+#define DEBUG 1
 
 #include <iostream>
 #include "include/basic_math.h"
@@ -30,13 +31,19 @@ extern "C" void generate_net(int32_t num_arrays, int32_t** shapes, float** buffe
 
     for(int h =0; h < num_arrays-1; h++) {
         for(int row=0; row < shapes[h][0]; row++) {
+            display_progress(row, shapes[h][0]);
             static Polygone* curPoly = find_starting_polygone(h);
             static Line* curLine = nullptr;
             static Point* lastPoint = nullptr;
+            static affine_linear* lastAffine = nullptr;
             if (curPoly == nullptr)
                 continue;
 
-            curLine = &curPoly->L.find_level_set(row);
+            //only if we actually have a new affine linear function we have to generate a new line
+            if(lastAffine != &curPoly->L) {
+                lastAffine = &curPoly->L;
+                curLine = &curPoly->L.find_level_set(row);
+            }
             
             for(Line* edge : curPoly->edges) {
                 if(edge == curLine)
@@ -44,5 +51,8 @@ extern "C" void generate_net(int32_t num_arrays, int32_t** shapes, float** buffe
                 intersect_lines(*curLine, *edge);
             }
         }
+
+        std::cout << "finished layer " << h << std::endl;
+        std::cout << "number of polygones: " << polygones.get_size() << std::endl;
     }
 }

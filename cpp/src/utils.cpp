@@ -2,6 +2,7 @@
 #include "geometry.h"
 #include "basic_math.h"
 #include <limits>
+#include <iomanip>
 
 
 extern DynamicArray<Line> lines;
@@ -107,4 +108,17 @@ Polygone* find_starting_polygone(int i)
             //note we don't need to reset min and max
         }
     }
+}
+
+void display_progress(int current, int total) {
+    const int bar_width = 50;  // Width of the progress bar in characters
+    float progress = static_cast<float>(current) / total;
+
+    int pos = static_cast<int>(bar_width * progress);
+    for (int i = 0; i < bar_width; ++i) {
+        if (i < pos) std::cout << u8"\u2588";  // Full Block character
+        else std::cout << " ";
+    }
+    std::cout << std::fixed << std::setprecision(2) << progress * 100.0 << "%\r";
+    std::cout.flush();
 }

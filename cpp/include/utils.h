@@ -114,6 +114,11 @@ public:
         }
         return data[index];
     }
+
+    bool contains(const T& value) const {
+        return std::find(begin(), end(), value) != end();
+    }
+
 };
 
 template <typename T>
@@ -124,3 +129,5 @@ int signum(T val) {
 void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float x_max, float y_min, float y_max);
 
 Polygone* find_starting_polygone(int i);
+
+void display_progress(int current, int total);
