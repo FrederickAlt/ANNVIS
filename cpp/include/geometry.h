@@ -4,20 +4,33 @@
 #ifndef GEOMETRY_H
 #define GEOMETRY_H
 
-struct polygone {
+extern DynamicArray<Line> lines;
+extern DynamicArray<Point> points;
+
+//computes the intersection of the lines, generates a new point with the intersection coordinates and adds it to the points array and lines maps
+void intersect_lines(Line l1, Line l2);
+
+class Polygone {
+    public:
+    DynamicArray<Line*> edges;
+    DynamicArray<Point*> corners;
     affine_linear L;
-    DynamicArray<point> points;
-    DynamicArray<line> lines;
+    Polygone(affine_linear L, DynamicArray<Line*> lines, DynamicArray<Point*> points) : L(L), edges(std::move(lines)), corners(std::move(points)) {}
+    Polygone(affine_linear L) : L(L) {}
+
+    
 };
 
-struct point {
-    vector v;
-    DynamicArray<polygone*> polygones;
+struct Point {
+    Vector v;
+    DynamicArray<Polygone*> member_polygones;
 };
 
-struct line{
-    vector v,b;
-    std::map <float, point*> points;
+struct Line{
+    Vector v,b;
+    std::map <float, Point*> points;
+
+    Vector eval(float t);
 };
 
 #endif

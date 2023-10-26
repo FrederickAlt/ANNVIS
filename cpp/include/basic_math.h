@@ -3,39 +3,56 @@
 #ifndef BASIC_MATH_H
 #define BASIC_MATH_H
 
-class matrix
+class Matrix
 {
-    double* data;
+    protected:
+    float* data;
 
     public:
     std::size_t rows;
     std::size_t cols;
 
-    matrix operator*(const matrix& other);
+    Matrix operator*(const Matrix& other) const;
+    Matrix operator*(float t) const;
+    affine_linear operator*(const affine_linear& other) const;
+    Matrix operator+(const Matrix& other) const;
+    Matrix operator-(const Matrix& other) const;
 
-    matrix(int rows, int cols);
-    matrix(int rows, int cols, double* buf);
-    ~matrix();
-    matrix(const matrix& other);
-    matrix& operator=(const matrix& other);    
-    double* operator [] (int i) const;
+    Matrix(int rows, int cols);
+    Matrix(int rows, int cols, float* buf);
+    Matrix(int rows, int cols, std::initializer_list<float> values);
+    ~Matrix();
+    Matrix(const Matrix& other);
+    Matrix& operator=(const Matrix& other);
+    Matrix(Matrix&& other);
+    Matrix& operator=(Matrix&& other);
+    float* operator [] (int i) const;
 };
 
-class vector : public matrix {
+class Vector : public Matrix {
     public:
-    vector(int rows);
-    double operator[](int i) const;
-    double& vector::operator[](int i);
+    Vector(int rows);
+    Vector(int rows, float* buf);
+    Vector(std::initializer_list<float> values);
+    Vector(Matrix&& matrix);
+
+    Vector operator+(const Vector& other) const;
+    float operator[](int i) const;
+    float& operator[](int i);
 };
 
 class affine_linear{
-    matrix W;
-    vector b;
-
     public:
-    affine_linear(const matrix& W, const vector& b);
-    vector operator*(const vector& other);
-    void find_level_sets(line* l);
+    Matrix W;
+    Vector b;
+    
+    affine_linear(Matrix& W, Vector& b);
+    affine_linear(Matrix&& W, Vector&& b);
+    Vector operator*(const Vector& other) const;
+    affine_linear operator+(const Vector& other) const;
+    Line& find_level_set(int i) const;
+    float eval(const Vector& v, int row) const;
+    Vector eval(const Vector& v) const;
 };
 
 #endif
