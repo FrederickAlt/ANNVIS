@@ -107,20 +107,39 @@ std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l)
         auto p2_it = p->adj_points.find(visited_points[1]);
         polygones.emplace_back();
         Polygone* pnewPoly = &polygones.back();
-        
+
+        size_t d1 = (p1_it <= p2_it) ? p2_it - p1_it : p->adj_points.get_size() - (p1_it - p2_it);
+        size_t d2 = p->adj_points.get_size() - d1;
+
+        pnewPoly->adj_points.reserve(d1);                
         circularIterate(p->adj_points,p1_it,p2_it,[pnewPoly](Point* val){
             pnewPoly->adj_points.push_back(val);
+        });
+
+        DynamicArray<Point*>& new_adj_points = *(new DynamicArray<Point*>(d2));
+        circularIterate(p->adj_points,p2_it,p1_it,[&new_adj_points](Point* val){
+            new_adj_points.push_back(val);
         });
 
         auto l1_it = p->edges.find(visited_edges[0]);
         auto l2_it = p->edges.find(visited_edges[1]);
         auto l_it = l1_it;
 
+        size_t d3 = (l1_it <= l2_it) ? l2_it - l1_it : p->edges.get_size() - (l1_it - l2_it);
+        size_t d4 = p->edges.get_size() - d3;
+
+        pnewPoly->edges.reserve(d3);
         circularIterate(p->edges,l1_it,l2_it,[pnewPoly](Line* val){
             pnewPoly->edges.push_back(val);
         });
 
-    //add the new polygones to the points and delete the old one
+        DynamicArray<Line*>& new_edges = *(new DynamicArray<Line*>(d4));
+        circularIterate(p->edges,l2_it,l1_it,[&new_edges](Line* val){
+            new_edges.push_back(val);
+        });
+
+        //replace the old polygone
+        new(p) Polygone(p->L, std::move(new_edges), std::move(new_adj_points));
    }
 
    return std::pair<Point*,Point*>(visited_points[0],visited_points[1]);
