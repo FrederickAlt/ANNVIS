@@ -3,6 +3,9 @@
 #ifndef BASIC_MATH_H
 #define BASIC_MATH_H
 
+extern DynamicArray<Point> points;
+extern DynamicArray<Polygone> polygones;
+
 class Matrix
 {
     protected:

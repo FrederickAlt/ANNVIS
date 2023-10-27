@@ -8,8 +8,11 @@ Vector Line::eval(float t)
     return v*t + b;
 }
 
-std::pair<float,float> intersect_lines(const Line l1, const Line l2)
+std::pair<float,float> intersect_lines(const Line& l1, const Line& l2)
 {
+    if (&l1 == &l2)
+        return std::pair<float,float>(std::nan("1"),std::nan("1"));
+
     float v11 = l1.v[0];
     float v12 = l1.v[1];
     float v21 = l2.v[0];
@@ -32,7 +35,7 @@ Point* make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Poin
     p = &points.end();
     p->v = l->eval(t_l);
     //find the neighbored polygones
-    std::unordered_set<Polygone*> neighbor_polygones = intersection(pupper_point->member_polygones, plower_point->member_polygones);
+    std::unordered_set<Polygone*> neighbor_polygones = set_intersection(pupper_point->member_polygones, plower_point->member_polygones);
     //add the point to the polygones
     for(auto poly : neighbor_polygones)
         //this makes sure that the new point does not break the circular ordering of the points
@@ -46,7 +49,7 @@ Point* make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Poin
     p->member_polygones += neighbor_polygones;
 }
 
-void cut_polygone(Polygone *&p, Line *&l)
+std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l)
 {
     static DynamicArray<Point*> visited_points(2);
     static DynamicArray<Line*> visited_edges(2);
@@ -57,12 +60,13 @@ void cut_polygone(Polygone *&p, Line *&l)
     #endif
 
     visited_points.clear();    
+    visited_edges.clear();
 
     for(auto edge : p->edges)
     {
         auto [t_l,t_edge] = intersect_lines(l, edge);        
         //no intersection
-        if(std::isinf(t_l))            
+        if(std::isinf(t_l) || std::isnan(t_l))            
             continue;
 
         //does the point already exist?
@@ -97,15 +101,27 @@ void cut_polygone(Polygone *&p, Line *&l)
                 break;
     }
 
-    auto p1_it = p->adj_points.find(visited_points[0]);
-    auto p2_it = p->adj_points.find(visited_points[1]);
-    auto p_it = p1_it;
-    
-    
+    //we intersected our polygone
+    if(visited_edges.get_size() >0){
+        auto p1_it = p->adj_points.find(visited_points[0]);
+        auto p2_it = p->adj_points.find(visited_points[1]);
+        polygones.emplace_back();
+        Polygone* pnewPoly = &polygones.back();
+        
+        circularIterate(p->adj_points,p1_it,p2_it,[pnewPoly](Point* val){
+            pnewPoly->adj_points.push_back(val);
+        });
 
-    auto l1_it = p->edges.find(visited_edges[0]);
-    auto l2_it = p->edges.find(visited_edges[1]);
-    auto l_it = l1_it;
+        auto l1_it = p->edges.find(visited_edges[0]);
+        auto l2_it = p->edges.find(visited_edges[1]);
+        auto l_it = l1_it;
+
+        circularIterate(p->edges,l1_it,l2_it,[pnewPoly](Line* val){
+            pnewPoly->edges.push_back(val);
+        });
 
     //add the new polygones to the points and delete the old one
+   }
+
+   return std::pair<Point*,Point*>(visited_points[0],visited_points[1]);
 }

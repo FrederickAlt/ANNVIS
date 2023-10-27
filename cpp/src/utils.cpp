@@ -55,11 +55,32 @@ void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float 
         });
 }
 
-Polygone* find_starting_polygone(int i)
+template<typename Func>
+bool evaluates_to_zero(Func f, Polygone* ppoly){
+    float min = std::numeric_limits<float>::min();
+    float max = std::numeric_limits<float>::max();
+    for (auto& p : ppoly->adj_points)
+        {
+            float val = f(p->v);
+            if (val < min)
+            {
+                min = val;
+            }
+            if (val > max)
+            {
+                max = val;
+            }
+        }
+        if (signum(max) == signum(min) or signum(max) == 0 or signum(min) == 0)
+            return true;
+    return false;
+}
+
+Polygone* find_starting_polygone(int i,Polygone* start)
 {
     static std::unordered_set<Polygone*> visited;
     visited.clear();
-    Polygone* cur_poly = &polygones[0];
+    Polygone* cur_poly = start;
     Point* last_point = nullptr;
 
     float min = std::numeric_limits<float>::min();
@@ -115,7 +136,7 @@ void display_progress(int current, int total) {
 
 
 template <typename T>
-std::unordered_set<T> intersection(const std::unordered_set<T>& set1, const std::unordered_set<T>& set2) {
+std::unordered_set<T> set_intersection(const std::unordered_set<T>& set1, const std::unordered_set<T>& set2) {
     std::unordered_set<T> result;
 
     // Iterate over the smaller set for efficiency
@@ -140,4 +161,15 @@ template <typename T>
 std::unordered_set<T>& operator+=(std::unordered_set<T>& set1, const std::unordered_set<T>& set2) {
     set1.insert(set2.begin(), set2.end());  // Insert elements from set2 into set1
     return set1;
+}
+
+template <typename Container, typename Iter, typename Func>
+void circularIterate(const Container& container, Iter it1, Iter it2, Func func) {
+    auto it = it1;
+    do {
+        func(*it);
+        if (++it == container.end()) {
+            it = container.begin();
+        }
+    } while (it != std::next(it2));
 }

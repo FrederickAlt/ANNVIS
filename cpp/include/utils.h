@@ -218,19 +218,25 @@ public:
     }
 };
 
+template<typename Func>
+bool evaluates_to_zero(Func f, Polygone* ppoly);
+
 template <typename T>
 int signum(T val) {return (T(0) < val) - (val < T(0));}
 
 void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float x_max, float y_min, float y_max);
 
-Polygone* find_starting_polygone(int i);
+Polygone* find_starting_polygone(int i, Polygone* start);
 
 void display_progress(int current, int total);
 
 #include <unordered_set>
 
 template <typename T>
-std::unordered_set<T> intersection(const std::unordered_set<T>& set1, const std::unordered_set<T>& set2);
+std::unordered_set<T> set_intersection(const std::unordered_set<T>& set1, const std::unordered_set<T>& set2);
 
 template <typename T>
 std::unordered_set<T>& operator+=(std::unordered_set<T>& set1, const std::unordered_set<T>& set2);
+
+template <typename Container, typename Iter, typename Func>
+void circularIterate(const Container& container, Iter it1, Iter it2, Func func);

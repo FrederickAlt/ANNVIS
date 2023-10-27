@@ -10,7 +10,7 @@ extern DynamicArray<Point> points;
 //computes the intersection of the lines, generates a new point with the intersection coordinates and adds it to the points array and lines maps
 std::pair<float,float> intersect_lines(const Line l1,const Line l2);
 
-void cut_polygone(Polygone *&p, Line *&l);
+std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l);
 
 class Polygone {
     public:
