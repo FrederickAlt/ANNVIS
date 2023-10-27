@@ -24,65 +24,88 @@ std::pair<float,float> intersect_lines(const Line l1, const Line l2)
     return std::pair<float,float>(t1,t2);
 }
 
-Point* add_intersection_point(Line*& edge, Line*& l, float t_edge, float t_l){
-    auto find_it = edge->points.find(t_l);
-    if(find_it != edge->points.end())
-    {
-        //it does not matter if the point exists at this point as we would just reassing a pointer to the same address
-        l->points[t_l] = find_it->second;
-        return find_it->second;
-    }
-    else
-    {
-        //generate new Point
-        points.emplace_back();
-        points.end()->v = l->eval(t_l);
-        l->points[t_l] = &points.back();
-        edge->points[t_edge] = &points.back();
-        return &points.back();
-    }
+Point* make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Point* plower_point, Point* pupper_point){
+
+    Point* p = nullptr;
+    //generate new Point
+    points.emplace_back();
+    p = &points.end();
+    p->v = l->eval(t_l);
+    //find the neighbored polygones
+    std::unordered_set<Polygone*> neighbor_polygones = intersection(pupper_point->member_polygones, plower_point->member_polygones);
+    //add the point to the polygones
+    for(auto poly : neighbor_polygones)
+        //this makes sure that the new point does not break the circular ordering of the points
+        poly->adj_points.insert_between_adjacent_elem(p, std::pair<Point*,Point*>(plower_point, pupper_point));
+
+    //add the point to the lines
+    l->points[t_l] = p;
+    edge->points[t_edge] = p;
+
+    //add the polygones to the point
+    p->member_polygones += neighbor_polygones;
 }
 
 void cut_polygone(Polygone *&p, Line *&l)
 {
-    Point* intersect_p[2] = {nullptr,nullptr};
-    //the intersection points on the new line init to NaN
-    int point_counter = 0;
+    static DynamicArray<Point*> visited_points(2);
+    static DynamicArray<Line*> visited_edges(2);
+
+    #ifdef DEBUG
+    if(visited_points.size() != 2)
+        throw std::runtime_error("visited_points array larger than expected");
+    #endif
+
+    visited_points.clear();    
 
     for(auto edge : p->edges)
     {
-        auto [t_l,t_edge] = intersect_lines(l, edge);
+        auto [t_l,t_edge] = intersect_lines(l, edge);        
         //no intersection
         if(std::isinf(t_l))            
             continue;
 
-        //check if the intersection is in the bounds of the polygone
-        auto upper_it = edge->points.upper_bound(t_edge);
-        auto lower_it = edge->points.lower_bound(t_edge);
+        //does the point already exist?
+        if(edge->points.count(t_edge)){
+            //the point is not a adjacent point to the polygone or already visited_points
+            if(!edge->points[t_edge]->member_polygones.count(p) || visited_points.contains(edge->points[t_edge]))
+                continue;
+            //add the point to the line
+            l->points[t_l] = edge->points[t_edge];
+        }
+        else{
+            //check if the intersection is in the bounds of the polygone
+            auto upper_it = edge->points.upper_bound(t_edge);
+            auto lower_it = edge->points.lower_bound(t_edge);
 
-        //out of the confines of the polygone
-        if (upper_it == edge->points.end() || lower_it == edge->points.end())
-            continue;
+            //out of the confines of the polygone
+            if (upper_it == edge->points.end() || lower_it == edge->points.end())
+                continue;
 
-        //get the beneighbooring points
-        auto [upper, pupper_point] = *upper_it;
-        auto [lower, plower_point] = *lower_it;
+            //get the beneighbooring points
+            auto [upper, pupper_point] = *upper_it;
+            auto [lower, plower_point] = *lower_it;
 
-        //is the intersection within the confines of the polygone?
-        if(pupper_point->member_polygones.contains(p) && plower_point->member_polygones.contains(p) || lower == t_edge)
-        {
-            point_counter++;
-
-            intersect_p[point_counter] = add_intersection_point(edge, l, t_edge, t_l);
-
-            #ifndef DEBUG
-                if (point_counter == 2)
-                    break;
-            #endif
-        }        
+            //is the intersection within the confines of the polygone?
+            if(pupper_point->member_polygones.count(p) && plower_point->member_polygones.count(p))            
+                make_intersection_point(edge, l, t_edge, t_l, plower_point, pupper_point);            
+        }
+        visited_points.push_back_unique(edge->points[t_edge]);
+        visited_edges.push_back_unique(edge);
+        
+        if (visited_points.get_size() == 2)
+                break;
     }
 
-    //make the new polygones
+    auto p1_it = p->adj_points.find(visited_points[0]);
+    auto p2_it = p->adj_points.find(visited_points[1]);
+    auto p_it = p1_it;
+    
+    
+
+    auto l1_it = p->edges.find(visited_edges[0]);
+    auto l2_it = p->edges.find(visited_edges[1]);
+    auto l_it = l1_it;
 
     //add the new polygones to the points and delete the old one
 }

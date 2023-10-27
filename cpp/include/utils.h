@@ -13,27 +13,23 @@ private:
     size_t capacity;
     size_t size;
 
-    void resize(size_t new_capacity) {
+    void reallocate(size_t new_capacity) {
         std::unique_ptr<T[]> new_data(new T[new_capacity]);
         for (size_t i = 0; i < size; ++i) {
             new_data[i] = std::move(data[i]);
         }
-        capacity = new_capacity;
         data = std::move(new_data);
+        capacity = new_capacity;
     }
+
 
 public:
     DynamicArray() : capacity(1), size(0), data(new T[capacity]) {}
 
-    template <typename... Args>
-    DynamicArray(Args... args) : data(nullptr), size(0), capacity(sizeof...(Args)) {
-        static_assert(std::conjunction_v<std::is_same<T, Args>...>, "All argument types must match DynamicArray type.");
+    DynamicArray(size_t capacity) : capacity(size), size(0), data(new T[capacity]) {}
 
-        data = new T[capacity];
-        size = capacity;
-
-        size_t index = 0;
-        ((data[index++] = args), ...);
+    DynamicArray(std::initializer_list<T> il) : data(new T[il.size()]), size(il.size()), capacity(il.size()) {
+        std::copy(il.begin(), il.end(), data.get());
     }
 
     T* begin() {
@@ -43,6 +39,19 @@ public:
     T* end() {
         return data.get() + size;
     }
+
+    bool push_back_unique(const T& value) {
+        // Check if the value already exists in the DynamicArray
+        auto it = std::find(data.get(), data.get() + size, value);
+        
+        // If value is not found, push it to the back
+        if (it == data.get() + size) {
+            push_back(value);
+            return true;
+        }
+        return false;
+    }
+
 
     const T* begin() const {
         return data.get();
@@ -69,22 +78,53 @@ public:
         return capacity;
     }
 
+    void insert_between_adjacent_elem(const T& val, const std::pair<T, T>& adjacent_values) {
+        // Find the iterator of the first value in the DynamicArray
+        auto it1 = std::find(data.get(), data.get() + size, adjacent_values.first);
+
+        if (it1 != data.get() && *(it1 - 1) == adjacent_values.second) { // Check if previous element matches the second value
+            // Insert 'val' between the elements
+            size_t index = it1 - data.get();
+            insert(index, val);
+        }
+        else if (it1 + 1 != data.get() + size && *(it1 + 1) == adjacent_values.second) { // Check if next element matches the second value
+            // Insert 'val' between the elements
+            size_t index = (it1 - data.get()) + 1;
+            insert(index, val);
+        }
+        else {
+            #ifdef DEBUG
+            throw std::runtime_error("Provided elements are not adjacent in DynamicArray.");
+            #endif
+            return;
+        }
+    }
+
+    T* find(const T& value) {
+        // Use std::find to locate the value in the DynamicArray
+        auto it = std::find(data.get(), data.get() + size, value);
+        
+        // If value is found, return the iterator, otherwise return the "end" iterator
+        return (it != data.get() + size) ? it : data.get() + size;
+    }
+
+
     void reserve(size_t new_capacity) {
         if (new_capacity > capacity) {
-            resize(new_capacity);
+            reallocate(new_capacity);
         }
     }
 
     void push_back(const T& value) {
         if (size == capacity) {
-            resize(capacity * 2);
+            reallocate(capacity * 2);
         }
         data[size++] = value;
     }
 
     void push_back(T&& value) {
         if (size == capacity) {
-            resize(capacity * 2);
+            reallocate(capacity * 2);
         }
         data[size++] = std::move(value);
     }
@@ -92,7 +132,7 @@ public:
     template<typename... Args>
     void emplace_back(Args&&... args) {
         if (size == capacity) {
-            resize(capacity * 2);
+            reallocate(capacity * 2);
         }
         new (&data[size++]) T(std::forward<Args>(args)...);
     }
@@ -101,17 +141,71 @@ public:
         return data[size - 1];
     }
 
+    void insert(size_t index, const T& value) {
+        #ifdef DEBUG
+        if (index > size) {
+            throw std::out_of_range("Index out of range");
+        }
+        #endif
+        if (size == capacity) {
+            reallocate(capacity * 2);
+        }
+        for (size_t i = size; i > index; --i) {
+            data[i] = std::move(data[i - 1]);
+        }
+        data[index] = value;
+        ++size;
+    }
+
+    void insert(size_t index, T&& value) {
+        #ifdef DEBUG
+        if (index > size) {
+            throw std::out_of_range("Index out of range");
+        }
+        #endif
+        if (size == capacity) {
+            reallocate(capacity * 2);
+        }
+        for (size_t i = size; i > index; --i) {
+            data[i] = std::move(data[i - 1]);
+        }
+        data[index] = std::move(value);
+        ++size;
+    }
+
+    template<typename... Args>
+    void emplace(size_t index, Args&&... args) {
+        #ifdef DEBUG
+        if (index > size) {
+            throw std::out_of_range("Index out of range");
+        }
+        #endif
+        if (size == capacity) {
+            reallocate(capacity * 2);
+        }
+        for (size_t i = size; i > index; --i) {
+            data[i] = std::move(data[i - 1]);
+        }
+        new (&data[index]) T(std::forward<Args>(args)...);
+        ++size;
+    }
+
+
     T& operator[](size_t index) {
+        #ifdef DEBUG
         if (index >= size) {
             throw std::out_of_range("Index out of range");
         }
+        #endif
         return data[index];
     }
 
     const T& operator[](size_t index) const {
+        #ifdef DEBUG
         if (index >= size) {
             throw std::out_of_range("Index out of range");
         }
+        #endif
         return data[index];
     }
 
@@ -119,15 +213,24 @@ public:
         return std::find(begin(), end(), value) != end();
     }
 
+    void clear() {
+        size = 0;
+    }
 };
 
 template <typename T>
-int signum(T val) {
-    return (T(0) < val) - (val < T(0));
-}
+int signum(T val) {return (T(0) < val) - (val < T(0));}
 
 void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float x_max, float y_min, float y_max);
 
 Polygone* find_starting_polygone(int i);
 
 void display_progress(int current, int total);
+
+#include <unordered_set>
+
+template <typename T>
+std::unordered_set<T> intersection(const std::unordered_set<T>& set1, const std::unordered_set<T>& set2);
+
+template <typename T>
+std::unordered_set<T>& operator+=(std::unordered_set<T>& set1, const std::unordered_set<T>& set2);

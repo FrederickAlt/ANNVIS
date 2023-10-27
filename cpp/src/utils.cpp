@@ -3,6 +3,7 @@
 #include "basic_math.h"
 #include <limits>
 #include <iomanip>
+#include <unordered_set>
 
 
 extern DynamicArray<Line> lines;
@@ -56,17 +57,19 @@ void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float 
 
 Polygone* find_starting_polygone(int i)
 {
+    static std::unordered_set<Polygone*> visited;
+    visited.clear();
     Polygone* cur_poly = &polygones[0];
     Point* last_point = nullptr;
 
-    float min = std::numeric_limits<float>::min(), 
-          max = std::numeric_limits<float>::max();
-    Point* pmin_point, *pmax_point;
-    int member_counter = 0;
+    float min = std::numeric_limits<float>::min();
+    float max = std::numeric_limits<float>::max();
+    Point* pmin_point = nullptr;
+    Point* pmax_point = nullptr;
     
     while(1){
 
-        for (auto& p : cur_poly->corners)
+        for (auto& p : cur_poly->adj_points)
         {
             float val = cur_poly->L.eval(p->v)[i];
             if (val < min)
@@ -83,29 +86,16 @@ Polygone* find_starting_polygone(int i)
         if (signum(max) == signum(min) or signum(max) == 0 or signum(min) == 0)
             return cur_poly;
         
-        if(min > 0){            
-            //if we ended at the same point as before we take the next poly
-            if (pmin_point == last_point)
-                member_counter++;
-            else
-                member_counter = 0;
+        Point* chosen_point = (min > 0) ? pmin_point : pmax_point;
 
-            if (member_counter >= pmax_point->member_polygones.get_size())
-                return nullptr;
-            cur_poly = pmin_point->member_polygones[member_counter];
-            //note we don't need to reset min and max
-        }        
-        else{ //max < 0
-            //if we ended at the same point as before we take the next poly
-            if (pmax_point == last_point)
-                member_counter++;
-            else
-                member_counter = 0;
-
-            if (member_counter >= pmax_point->member_polygones.get_size())
-                return nullptr;
-            cur_poly = pmax_point->member_polygones[member_counter++];
-            //note we don't need to reset min and max
+        bool found = false;
+        for (auto& it : chosen_point->member_polygones) {
+            if (!visited.count(it)) {  // Check if the polygon is not visited
+                found = true;
+                visited.insert(cur_poly);   // Mark the polygon as visited
+                cur_poly = it;
+                break;
+            }
         }
     }
 }
@@ -121,4 +111,33 @@ void display_progress(int current, int total) {
     }
     std::cout << std::fixed << std::setprecision(2) << progress * 100.0 << "%\r";
     std::cout.flush();
+}
+
+
+template <typename T>
+std::unordered_set<T> intersection(const std::unordered_set<T>& set1, const std::unordered_set<T>& set2) {
+    std::unordered_set<T> result;
+
+    // Iterate over the smaller set for efficiency
+    if (set1.size() <= set2.size()) {
+        for (const T& element : set1) {
+            if (set2.find(element) != set2.end()) {
+                result.insert(element);
+            }
+        }
+    } else {
+        for (const T& element : set2) {
+            if (set1.find(element) != set1.end()) {
+                result.insert(element);
+            }
+        }
+    }
+
+    return result;
+}
+
+template <typename T>
+std::unordered_set<T>& operator+=(std::unordered_set<T>& set1, const std::unordered_set<T>& set2) {
+    set1.insert(set2.begin(), set2.end());  // Insert elements from set2 into set1
+    return set1;
 }
