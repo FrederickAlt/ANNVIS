@@ -138,6 +138,8 @@ std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l)
             new_edges.push_back(val);
         });
 
+        pnewPoly->L = p->L;
+
         //replace the old polygone
         new(p) Polygone(p->L, std::move(new_edges), std::move(new_adj_points));
    }

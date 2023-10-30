@@ -128,6 +128,11 @@ float* Matrix::operator[](int i) const {
     return &data[i * cols];
 }
 
+void Matrix::zero_out_row(int row)
+{
+    memset(&data[row * cols], 0, cols * sizeof(float));
+}
+
 Vector::Vector(int rows) : Matrix(rows, 1) {
 }
 
@@ -167,7 +172,6 @@ affine_linear::affine_linear(Matrix &W, Vector &b) : W(W), b(b)
 
 Vector affine_linear::operator*(const Vector &other) const
 {
-    
     return W * other + b;
 }
 

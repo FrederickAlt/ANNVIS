@@ -55,6 +55,8 @@ void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float 
         });
 }
 
+
+
 template<typename Func>
 bool evaluates_to_zero(Func f, Polygone* ppoly){
     float min = std::numeric_limits<float>::min();

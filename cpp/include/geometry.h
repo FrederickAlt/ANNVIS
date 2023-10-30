@@ -18,7 +18,7 @@ class Polygone {
     DynamicArray<Point*> adj_points;
     affine_linear L;
     Polygone(affine_linear L, DynamicArray<Line*> lines, DynamicArray<Point*> points) : L(L), edges(std::move(lines)), adj_points(std::move(points)) {}
-    Polygone(affine_linear L) : L(L) {}
+    Polygone()
 };
 
 struct Point {

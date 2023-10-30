@@ -1,4 +1,5 @@
 import ctypes
+import numpy as np
 from neuralNet import Net
 
 net = Net(3,3)
@@ -20,5 +21,11 @@ num_arrays = len(arrays)
 shapes_ptr = (ctypes.POINTER(ctypes.c_int32) * num_arrays)(*shapes_c)
 buffers_ptr = (ctypes.POINTER(ctypes.c_float) * num_arrays)(*buffer_list)
 
-# Call the C++ function
-my_library.process_numpy_arrays(num_arrays, shapes_ptr, buffers_ptr)
+def generateLines():
+    num_lines = ctypes.c_int()
+    
+    num_lines = my_library.generate_lines(num_arrays, shapes_ptr, buffers_ptr)
+    print(f"generated {num_lines} lines.")
+    arr = np.empty((num_lines, 2, 2), dtype=np.float32)
+    my_library.populateLineArray(arr.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))
+    return arr

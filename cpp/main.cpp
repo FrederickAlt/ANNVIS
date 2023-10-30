@@ -10,6 +10,41 @@ DynamicArray<Line> lines;
 DynamicArray<Point> points;
 DynamicArray<Polygone> polygones;
 
+//This updates the affine linear functions after polygone creation is done
+void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
+    for(Polygone& p : polygones){
+        int ambiguous_rows = rows;
+        
+        for(auto corner : p.adj_points){
+            Vector hidden_values = p.L * corner->v;
+            for (int i = 0; i < rows; i++){
+                if(hidden_values [i] < 0){
+                    p.L.W.zero_out_row(i);
+                    p.L.b[i] = 0;
+                }
+                else if(hidden_values [i] == 0)
+                    continue;
+                ambiguous_rows--;
+            }
+            if (ambiguous_rows == 0)
+                break;
+        }
+        
+        //this could be optimized
+        p.L = nextWeights * p.L + nextBias;
+    }
+}
+
+//find next polygone for the marching front algorithm
+Polygone* find_next_poly(Polygone* curPoly, Point* originPoint, int row){
+    for(Polygone* p : originPoint->member_polygones)
+        if(p != curPoly && evaluates_to_zero([row,curPoly](Vector &v){return curPoly->L.eval(v,row);},curPoly)){
+            return p;                
+        }
+    
+    return nullptr;
+}
+
 void marching_front(Polygone* start, int row){
     marching_front(nullptr, start,row);
 }
@@ -22,9 +57,6 @@ void marching_front(Point* originPoint, Polygone* start, int row){
         static Line* curLine = nullptr;
         static affine_linear* lastAffine = nullptr;
 
-        if (curPoly == nullptr)
-            continue;
-
         //only if we actually have a new affine linear function we have to generate a new line
         if(lastAffine != &curPoly->L) {
             lastAffine = &curPoly->L;
@@ -33,54 +65,73 @@ void marching_front(Point* originPoint, Polygone* start, int row){
         
         auto [cut1,cut2] = cut_polygone(curPoly, curLine);
 
-        if(cut1 == originPoint){
-            //if just start out there are two ends that need to be progressed
-            if(originPoint == nullptr)
-                marching_front(cut1, start, row);
-            originPoint = cut1;
-        }
-        else
-            originPoint = cut2;
-
-        if(originPoint->member_polygones.size() > 2){
-            bool found = false;
-            for(Polygone* p : originPoint->member_polygones)
-                if(p != curPoly && evaluates_to_zero([row](Vector &v){return curPoly->L.eval(v,row);},curPoly)){
-                    curPoly = p;
-                    break;
-                }
-            if(!found){
-                return;
+        if(cut1 != originPoint){
+            //if we just start out, then we need to also progress on the other side
+            if(cut2 != originPoint){
+                Polygone* nextPoly = find_next_poly(curPoly, cut2, row);
+                marching_front(cut2, nextPoly,row);                             
             }
-            
+            curPoly = find_next_poly(curPoly, cut1, row);
+            originPoint = cut1;
         }
     }
 }
 
-extern "C" void generate_net(int32_t num_arrays, int32_t** shapes, float** buffers) {
+extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buffers) {
 
-    generate_net(num_arrays, shapes, buffers, -10, 10, -10, 10);
+    return generate_lines(num_arrays, shapes, buffers, -10, 10, -10, 10);
 }
 
-extern "C" void generate_net(int32_t num_arrays, int32_t** shapes, float** buffers, float x_min, float x_max, float y_min, float y_max) {
+extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buffers, float x_min, float x_max, float y_min, float y_max) {
     
+    //clear all the data from the previous run
+    lines.clear();
+    points.clear();
+    polygones.clear();
+
     if (num_arrays < 4) {
         std::cout << "num_arrays must be at least 4 to represent a valid neural Network" << std::endl;
         return;
     }    
     construct_initial_poly(buffers,shapes,x_min,x_max,y_min,y_max);
 
-    for(int h =0; h < num_arrays-1; h++) {
-        for(int row=0; row < shapes[h][0]; row++) {
-            display_progress(row, shapes[h][0]);
+    int hidden_layers = num_arrays/2 - 1;
+
+    for(int h=0; h < hidden_layers-1; h++) {
+
+        for(int row=0; row < shapes[h*2][0]; row++) {
+            display_progress(row, shapes[h*2][0]);
 
             //find the first polygone where the affine linear function passes through 0            
             Polygone* start = find_starting_polygone(h, polygones.begin());
             //start a marching fron algorithm at both ends to split polygones up
             marching_front(start,row);
         }
+        if(h < num_arrays-2)
+            update_affine_linears(shapes[h*2][0], Matrix(shapes[(h+1)*2][0],shapes[(h+1)*2][1],buffers[(h+1)*2]), Vector(shapes[(h+1)*2 + 1][0],buffers[(h+1)*2+1]));
 
-        std::cout << "finished layer " << h << std::endl;
+        std::cout << "finished layer " << h+1 << std::endl;
         std::cout << "number of polygones: " << polygones.get_size() << std::endl;
+    }
+}
+
+extern "C" void populateLineArray(float* buffer){
+    for (std::size_t i = 0; i < lines.get_size(); ++i) {
+        float x0,y0,x1,y1;
+        Line line = lines[i];
+
+        //get the lowest and highest point to span the line
+        auto lowest = line.points.begin();
+        auto highest = line.points.rbegin();
+
+        x0 = lowest->second->v[0];
+        y0 = highest->second->v[0];
+        x1 = lowest->second->v[1];
+        y1 = highest->second->v[1];
+
+        buffer[i*4 + 0] = x0;
+        buffer[i*4 + 1] = x1;
+        buffer[i*4 + 2] = y0;
+        buffer[i*4 + 3] = y1;
     }
 }

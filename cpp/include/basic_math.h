@@ -30,6 +30,7 @@ class Matrix
     Matrix(Matrix&& other);
     Matrix& operator=(Matrix&& other);
     float* operator [] (int i) const;
+    void zero_out_row(int row);
 };
 
 class Vector : public Matrix {
