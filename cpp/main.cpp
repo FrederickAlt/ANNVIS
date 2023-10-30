@@ -45,10 +45,6 @@ Polygone* find_next_poly(Polygone* curPoly, Point* originPoint, int row){
     return nullptr;
 }
 
-void marching_front(Polygone* start, int row){
-    marching_front(nullptr, start,row);
-}
-
 void marching_front(Point* originPoint, Polygone* start, int row){
 
     static Polygone* curPoly = start;
@@ -77,13 +73,13 @@ void marching_front(Point* originPoint, Polygone* start, int row){
     }
 }
 
-extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buffers) {
-
-    return generate_lines(num_arrays, shapes, buffers, -10, 10, -10, 10);
+void marching_front(Polygone* start, int row){
+    marching_front(nullptr, start, row);
 }
 
 extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buffers, float x_min, float x_max, float y_min, float y_max) {
     
+    std::cout << "starting to generate lines" << std::endl;
     //clear all the data from the previous run
     lines.clear();
     points.clear();
@@ -91,13 +87,14 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
 
     if (num_arrays < 4) {
         std::cout << "num_arrays must be at least 4 to represent a valid neural Network" << std::endl;
-        return;
-    }    
+        return -1;
+    }
     construct_initial_poly(buffers,shapes,x_min,x_max,y_min,y_max);
 
     int hidden_layers = num_arrays/2 - 1;
 
     for(int h=0; h < hidden_layers-1; h++) {
+        std::cout << "starting with layer" << h+1 << std::endl;
 
         for(int row=0; row < shapes[h*2][0]; row++) {
             display_progress(row, shapes[h*2][0]);
@@ -112,7 +109,11 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
 
         std::cout << "finished layer " << h+1 << std::endl;
         std::cout << "number of polygones: " << polygones.get_size() << std::endl;
+        std::cout << "number of lines: " << lines.get_size() << std::endl;
+        std::cout << "number of points: " << points.get_size() << std::endl;
     }
+
+    return lines.get_size();
 }
 
 extern "C" void populateLineArray(float* buffer){

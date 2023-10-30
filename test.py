@@ -24,8 +24,10 @@ buffers_ptr = (ctypes.POINTER(ctypes.c_float) * num_arrays)(*buffer_list)
 def generateLines():
     num_lines = ctypes.c_int()
     
-    num_lines = my_library.generate_lines(num_arrays, shapes_ptr, buffers_ptr)
+    num_lines = my_library.generate_lines(num_arrays, shapes_ptr, buffers_ptr, -10, 10, -10, 10)
     print(f"generated {num_lines} lines.")
     arr = np.empty((num_lines, 2, 2), dtype=np.float32)
     my_library.populateLineArray(arr.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))
     return arr
+
+generateLines()

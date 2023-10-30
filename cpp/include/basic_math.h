@@ -1,10 +1,8 @@
-#include "geometry.h"
-
 #ifndef BASIC_MATH_H
 #define BASIC_MATH_H
 
-extern DynamicArray<Point> points;
-extern DynamicArray<Polygone> polygones;
+class affine_linear;
+class Line;
 
 class Matrix
 {
@@ -20,10 +18,11 @@ class Matrix
     affine_linear operator*(const affine_linear& other) const;
     Matrix operator+(const Matrix& other) const;
     Matrix operator-(const Matrix& other) const;
-
-    Matrix(int rows, int cols);
-    Matrix(int rows, int cols, float* buf);
-    Matrix(int rows, int cols, std::initializer_list<float> values);
+    
+    Matrix();
+    Matrix(size_t rows, size_t cols);
+    Matrix(size_t rows, size_t cols, float* buf);
+    Matrix(size_t rows, size_t cols, std::initializer_list<float> values);
     ~Matrix();
     Matrix(const Matrix& other);
     Matrix& operator=(const Matrix& other);
@@ -35,6 +34,7 @@ class Matrix
 
 class Vector : public Matrix {
     public:
+    Vector();
     Vector(int rows);
     Vector(int rows, float* buf);
     Vector(std::initializer_list<float> values);
@@ -50,10 +50,11 @@ class affine_linear{
     Matrix W;
     Vector b;
     
-    affine_linear(Matrix& W, Vector& b);
+    affine_linear();
+    affine_linear(const Matrix& W, const Vector& b);
     affine_linear(Matrix&& W, Vector&& b);
     Vector operator*(const Vector& other) const;
-    affine_linear operator+(const Vector& other) const;
+    affine_linear operator+(const Vector& other);
     Line& find_level_set(int i) const;
     float eval(const Vector& v, int row) const;
     Vector eval(const Vector& v) const;

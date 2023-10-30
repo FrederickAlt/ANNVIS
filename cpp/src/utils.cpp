@@ -1,10 +1,9 @@
 #include "utils.h"
 #include "geometry.h"
 #include "basic_math.h"
-#include <limits>
 #include <iomanip>
 #include <unordered_set>
-
+#include "utils.h"
 
 extern DynamicArray<Line> lines;
 extern DynamicArray<Point> points;
@@ -57,33 +56,12 @@ void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float 
 
 
 
-template<typename Func>
-bool evaluates_to_zero(Func f, Polygone* ppoly){
-    float min = std::numeric_limits<float>::min();
-    float max = std::numeric_limits<float>::max();
-    for (auto& p : ppoly->adj_points)
-        {
-            float val = f(p->v);
-            if (val < min)
-            {
-                min = val;
-            }
-            if (val > max)
-            {
-                max = val;
-            }
-        }
-        if (signum(max) == signum(min) or signum(max) == 0 or signum(min) == 0)
-            return true;
-    return false;
-}
 
 Polygone* find_starting_polygone(int i,Polygone* start)
 {
     static std::unordered_set<Polygone*> visited;
     visited.clear();
     Polygone* cur_poly = start;
-    Point* last_point = nullptr;
 
     float min = std::numeric_limits<float>::min();
     float max = std::numeric_limits<float>::max();
@@ -111,10 +89,8 @@ Polygone* find_starting_polygone(int i,Polygone* start)
         
         Point* chosen_point = (min > 0) ? pmin_point : pmax_point;
 
-        bool found = false;
         for (auto& it : chosen_point->member_polygones) {
             if (!visited.count(it)) {  // Check if the polygon is not visited
-                found = true;
                 visited.insert(cur_poly);   // Mark the polygon as visited
                 cur_poly = it;
                 break;
@@ -129,49 +105,9 @@ void display_progress(int current, int total) {
 
     int pos = static_cast<int>(bar_width * progress);
     for (int i = 0; i < bar_width; ++i) {
-        if (i < pos) std::cout << u8"\u2588";  // Full Block character
+        if (i < pos) std::cout << "\u2588";  // Full Block character
         else std::cout << " ";
     }
     std::cout << std::fixed << std::setprecision(2) << progress * 100.0 << "%\r";
     std::cout.flush();
-}
-
-
-template <typename T>
-std::unordered_set<T> set_intersection(const std::unordered_set<T>& set1, const std::unordered_set<T>& set2) {
-    std::unordered_set<T> result;
-
-    // Iterate over the smaller set for efficiency
-    if (set1.size() <= set2.size()) {
-        for (const T& element : set1) {
-            if (set2.find(element) != set2.end()) {
-                result.insert(element);
-            }
-        }
-    } else {
-        for (const T& element : set2) {
-            if (set1.find(element) != set1.end()) {
-                result.insert(element);
-            }
-        }
-    }
-
-    return result;
-}
-
-template <typename T>
-std::unordered_set<T>& operator+=(std::unordered_set<T>& set1, const std::unordered_set<T>& set2) {
-    set1.insert(set2.begin(), set2.end());  // Insert elements from set2 into set1
-    return set1;
-}
-
-template <typename Container, typename Iter, typename Func>
-void circularIterate(const Container& container, Iter it1, Iter it2, Func func) {
-    auto it = it1;
-    do {
-        func(*it);
-        if (++it == container.end()) {
-            it = container.begin();
-        }
-    } while (it != std::next(it2));
 }

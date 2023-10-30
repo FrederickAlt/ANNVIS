@@ -2,19 +2,29 @@
 #include <cstring>
 #include <stdexcept>
 #include "basic_math.h"
+#include "utils.h"
+#include "geometry.h"
 
 extern DynamicArray<Line> lines;
 
-Matrix::Matrix(int rows, int cols) : rows(rows), cols(cols) {
+Matrix::Matrix()
+{
+    data = nullptr;
+    rows = 0;
+    cols = 0;
+}
+
+Matrix::Matrix(size_t rows, size_t cols) : rows(rows), cols(cols)
+{
     data = new float[rows * cols];
 }
 
-Matrix::Matrix(int rows, int cols, float* buf) : rows(rows), cols(cols) {
+Matrix::Matrix(size_t rows, size_t cols, float* buf) : rows(rows), cols(cols) {
     data = new float[rows * cols];
     std::memcpy(data, buf, rows * cols);
 }
 
-Matrix::Matrix(int rows, int cols, std::initializer_list<float> values) : rows(rows), cols(cols) {
+Matrix::Matrix(size_t rows, size_t cols, std::initializer_list<float> values) : rows(rows), cols(cols) {
     if (values.size() != rows * cols) {
         throw std::invalid_argument("Initializer list size does not match matrix dimensions.");
     }
@@ -68,10 +78,10 @@ Matrix Matrix::operator*(const Matrix& other) const{
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
     Matrix result(this->rows, other.cols);
-    for (int i = 0; i < this->rows; i++) {
-        for (int j = 0; j < other.cols; j++) {
+    for (uint i = 0; i < this->rows; i++) {
+        for (uint j = 0; j < other.cols; j++) {
             float sum = 0;
-            for (int k = 0; k < this->cols; k++) {
+            for (uint k = 0; k < this->cols; k++) {
                 sum += this->data[i * this->cols + k] * other.data[k * other.cols + j];
             }
             result.data[i * result.cols + j] = sum;
@@ -83,8 +93,8 @@ Matrix Matrix::operator*(const Matrix& other) const{
 Matrix Matrix::operator*(float t) const
 {
     Matrix result(this->rows, this->cols);
-    for (int i = 0; i < this->rows; i++) {
-        for (int j = 0; j < this->cols; j++) {
+    for (uint i = 0; i < this->rows; i++) {
+        for (uint j = 0; j < this->cols; j++) {
             result.data[i * result.cols + j] = this->data[i * this->cols + j] * t;
         }
     }
@@ -102,8 +112,8 @@ Matrix Matrix::operator+(const Matrix &other) const
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
     Matrix result(this->rows, other.cols);
-    for (int i = 0; i < this->rows; i++) {
-        for (int j = 0; j < other.cols; j++) {
+    for (uint i = 0; i < this->rows; i++) {
+        for (uint j = 0; j < other.cols; j++) {
             result.data[i * result.cols + j] = this->data[i * this->cols + j] + other.data[i * other.cols + j];
         }
     }
@@ -116,8 +126,8 @@ Matrix Matrix::operator-(const Matrix &other) const
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
     Matrix result(this->rows, other.cols);
-    for (int i = 0; i < this->rows; i++) {
-        for (int j = 0; j < other.cols; j++) {
+    for (uint i = 0; i < this->rows; i++) {
+        for (uint j = 0; j < other.cols; j++) {
             result.data[i * result.cols + j] = this->data[i * this->cols + j] - other.data[i * other.cols + j];
         }
     }
@@ -133,7 +143,13 @@ void Matrix::zero_out_row(int row)
     memset(&data[row * cols], 0, cols * sizeof(float));
 }
 
-Vector::Vector(int rows) : Matrix(rows, 1) {
+Vector::Vector() : Matrix()
+{
+
+}
+
+Vector::Vector(int rows) : Matrix(rows, 1)
+{
 }
 
 Vector::Vector(int rows, float *buf) : Matrix(rows, 1, buf)
@@ -152,6 +168,11 @@ Vector::Vector(Matrix&& matrix) : Matrix(std::move(matrix))
     }
 }
 
+Vector Vector::operator+(const Vector &other) const
+{
+    return Vector(Matrix::operator+(other));
+}
+
 float Vector::operator[](int i) const
 {
     return Matrix::operator[](i)[0];
@@ -162,7 +183,7 @@ float& Vector::operator[](int i)
     return Matrix::operator[](i)[0];
 }
 
-affine_linear::affine_linear(Matrix &W, Vector &b) : W(W), b(b)
+affine_linear::affine_linear(const Matrix &W,const Vector &b) : W(W), b(b)
 {
     if(W.cols != b.rows)
     {
@@ -170,9 +191,20 @@ affine_linear::affine_linear(Matrix &W, Vector &b) : W(W), b(b)
     }
 }
 
+affine_linear::affine_linear()
+{
+    W = Matrix();
+    b = Vector();
+}
+
 Vector affine_linear::operator*(const Vector &other) const
 {
     return W * other + b;
+}
+
+affine_linear affine_linear::operator+(const Vector &other)
+{
+    return affine_linear(W, b + other);
 }
 
 // find the level sets of the components of the affine linear function f(x) = Wx + b
@@ -206,7 +238,7 @@ Vector affine_linear::eval(const Vector &v) const
 float affine_linear::eval(const Vector& v, int row) const
 {
     float sum = 0;
-    for(int i = 0; i < v.rows; i++)
+    for(uint i = 0; i < v.rows; i++)
     {
         sum += W[row*W.cols + i][0] * v[i];
     }

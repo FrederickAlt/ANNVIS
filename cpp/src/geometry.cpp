@@ -1,24 +1,27 @@
 #include "geometry.h"
 #include "basic_math.h"
 #include <cmath>
-
+ 
+extern DynamicArray<Polygone> polygones;
+extern DynamicArray<Line> lines;
+extern DynamicArray<Point> points;
 
 Vector Line::eval(float t)
 {
     return v*t + b;
 }
 
-std::pair<float,float> intersect_lines(const Line& l1, const Line& l2)
+std::pair<float,float> intersect_lines(Line const* l1, Line const* l2)
 {
     if (&l1 == &l2)
         return std::pair<float,float>(std::nan("1"),std::nan("1"));
 
-    float v11 = l1.v[0];
-    float v12 = l1.v[1];
-    float v21 = l2.v[0];
-    float v22 = l2.v[1];
-    float b1 = l2.b[0] - l1.b[0];
-    float b2 = l2.b[1] - l1.b[1];
+    float v11 = l1->v[0];
+    float v12 = l1->v[1];
+    float v21 = l2->v[0];
+    float v22 = l2->v[1];
+    float b1 = l2->b[0] - l1->b[0];
+    float b2 = l2->b[1] - l1->b[1];
 
     float d = v11*v22 - v12*v21;
     float t1 = (v22*b1 - v12*b2)/d;
@@ -27,12 +30,12 @@ std::pair<float,float> intersect_lines(const Line& l1, const Line& l2)
     return std::pair<float,float>(t1,t2);
 }
 
-Point* make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Point* plower_point, Point* pupper_point){
+void make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Point* plower_point, Point* pupper_point){
 
     Point* p = nullptr;
     //generate new Point
     points.emplace_back();
-    p = &points.end();
+    p = points.end();
     p->v = l->eval(t_l);
     //find the neighbored polygones
     std::unordered_set<Polygone*> neighbor_polygones = set_intersection(pupper_point->member_polygones, plower_point->member_polygones);
@@ -123,7 +126,6 @@ std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l)
 
         auto l1_it = p->edges.find(visited_edges[0]);
         auto l2_it = p->edges.find(visited_edges[1]);
-        auto l_it = l1_it;
 
         size_t d3 = (l1_it <= l2_it) ? l2_it - l1_it : p->edges.get_size() - (l1_it - l2_it);
         size_t d4 = p->edges.get_size() - d3;
