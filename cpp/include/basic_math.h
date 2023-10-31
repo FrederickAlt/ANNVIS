@@ -1,13 +1,15 @@
 #ifndef BASIC_MATH_H
 #define BASIC_MATH_H
 
+#include <memory>
+
 class affine_linear;
 class Line;
 
 class Matrix
 {
     protected:
-    float* data;
+    std::unique_ptr<float[]> data;
 
     public:
     std::size_t rows;
@@ -23,11 +25,10 @@ class Matrix
     Matrix(size_t rows, size_t cols);
     Matrix(size_t rows, size_t cols, float* buf);
     Matrix(size_t rows, size_t cols, std::initializer_list<float> values);
-    ~Matrix();
     Matrix(const Matrix& other);
     Matrix& operator=(const Matrix& other);
-    Matrix(Matrix&& other);
-    Matrix& operator=(Matrix&& other);
+    Matrix(Matrix&& other) = default;
+    Matrix& operator=(Matrix&& other)=default;
     float* operator [] (int i) const;
     void zero_out_row(int row);
 };

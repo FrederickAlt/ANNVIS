@@ -33,6 +33,11 @@ public:
         std::copy(il.begin(), il.end(), data.get());
     }
 
+    DynamicArray(const DynamicArray&) = delete;
+    DynamicArray& operator=(const DynamicArray&) = delete;
+    DynamicArray(DynamicArray&&) = default;
+    DynamicArray& operator=(DynamicArray&&) = default;
+
     T* begin() {
         return data.get();
     }
@@ -51,15 +56,6 @@ public:
             return true;
         }
         return false;
-    }
-
-
-    const T* begin() const {
-        return data.get();
-    }
-
-    const T* end() const {
-        return data.get() + size;
     }
 
     const T* cbegin() const {
@@ -135,7 +131,7 @@ public:
         if (size == capacity) {
             reallocate(capacity * 2);
         }
-        new (&data[size++]) T(std::forward<Args>(args)...);
+        new (data.get()+size++) T(std::forward<Args>(args)...);
     }
     
     T& back() {
@@ -211,7 +207,7 @@ public:
     }
 
     bool contains(const T& value) const {
-        return std::find(begin(), end(), value) != end();
+        return std::find(cbegin(), cend(), value) != cend();
     }
 
     void clear() {

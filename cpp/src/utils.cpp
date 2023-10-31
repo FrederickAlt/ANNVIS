@@ -8,16 +8,18 @@
 extern DynamicArray<Line> lines;
 extern DynamicArray<Point> points;
 extern DynamicArray<Polygone> polygones;
-;
+
 
 void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float x_max, float y_min, float y_max){
 
+    std::cout << "constructing initial points" << std::endl;
     //construct the corner points of the initial rectangle
     points.push_back({{x_min, y_max}});
     points.push_back({{x_max, y_max}});
     points.push_back({{x_max, y_min}});
     points.push_back({{x_min, y_min}});
 
+    std::cout << "constructing initial lines" << std::endl;
     //construct the lines of the initial rectangle
     lines.push_back({
         {x_min, y_max}, {x_max, 0},{
@@ -45,16 +47,13 @@ void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float 
     });
 
     //construct the initial polygone
-    polygones.push_back({{
-            Matrix(shapes[0][0],shapes[0][1],buffers[0]),
-            Vector(shapes[1][0],buffers[1])
-        },
-        {&lines[0], &lines[1], &lines[2], &lines[3]},
-        {&points[0], &points[1], &points[2], &points[3]}        
-        });
+    Matrix W(shapes[0][0],shapes[0][1],buffers[0]);
+    Vector b(shapes[1][0],buffers[1]);
+    DynamicArray lines_pointers({&lines[0], &lines[1], &lines[2], &lines[3]});
+    DynamicArray point_pointers({&points[0], &points[1], &points[2], &points[3]});
+    Polygone p = Polygone(affine_linear(W,b),std::move(lines_pointers),std::move(point_pointers));
+    polygones.push_back(std::move(p));
 }
-
-
 
 
 Polygone* find_starting_polygone(int i,Polygone* start)
@@ -63,13 +62,13 @@ Polygone* find_starting_polygone(int i,Polygone* start)
     visited.clear();
     Polygone* cur_poly = start;
 
-    float min = std::numeric_limits<float>::min();
-    float max = std::numeric_limits<float>::max();
+    float min = std::numeric_limits<float>::max();
+    float max = std::numeric_limits<float>::min();
     Point* pmin_point = nullptr;
     Point* pmax_point = nullptr;
     
     while(1){
-
+        std::cout << "cur_poly->adj_points contains: " << cur_poly->adj_points.get_size() << std::endl;
         for (auto& p : cur_poly->adj_points)
         {
             float val = cur_poly->L.eval(p->v)[i];
@@ -88,10 +87,14 @@ Polygone* find_starting_polygone(int i,Polygone* start)
             return cur_poly;
         
         Point* chosen_point = (min > 0) ? pmin_point : pmax_point;
+        #ifdef DEBUG
+        if(chosen_point == nullptr)
+            throw std::runtime_error("chosen_point is nullptr");
+        #endif
 
         for (auto& it : chosen_point->member_polygones) {
             if (!visited.count(it)) {  // Check if the polygon is not visited
-                visited.insert(cur_poly);   // Mark the polygon as visited
+                visited.insert(cur_poly);  // Mark the polygon as visited
                 cur_poly = it;
                 break;
             }

@@ -78,7 +78,9 @@ void marching_front(Polygone* start, int row){
 }
 
 extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buffers, float x_min, float x_max, float y_min, float y_max) {
-    
+    #if DEBUG
+    try{
+    #endif
     std::cout << "starting to generate lines" << std::endl;
     //clear all the data from the previous run
     lines.clear();
@@ -94,13 +96,15 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
     int hidden_layers = num_arrays/2 - 1;
 
     for(int h=0; h < hidden_layers-1; h++) {
-        std::cout << "starting with layer" << h+1 << std::endl;
+        std::cout << "starting with layer " << h+1 << std::endl;
 
         for(int row=0; row < shapes[h*2][0]; row++) {
             display_progress(row, shapes[h*2][0]);
 
-            //find the first polygone where the affine linear function passes through 0            
+            //find the first polygone where the affine linear function passes through 0  
+            std::cout << "searching for starting polygone" << std::endl;          
             Polygone* start = find_starting_polygone(h, polygones.begin());
+            std::cout << "found starting polygone" << std::endl;
             //start a marching fron algorithm at both ends to split polygones up
             marching_front(start,row);
         }
@@ -114,6 +118,16 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
     }
 
     return lines.get_size();
+    #if DEBUG
+    }
+    catch(std::exception& e){
+        std::cout << e.what() << std::endl;
+        return -1;
+    } catch(...) {
+        std::cerr << "An unknown error occurred!" << std::endl;
+        return -2; // Return a non-zero exit code to indicate an error
+    }
+    #endif
 }
 
 extern "C" void populateLineArray(float* buffer){

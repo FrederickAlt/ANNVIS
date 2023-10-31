@@ -5,7 +5,7 @@ from neuralNet import Net
 net = Net(3,3)
 
 # Load the shared library (replace 'my_c_library' with your actual library name)
-my_library = ctypes.CDLL('./test.so')
+my_library = ctypes.CDLL('./test.cpython-311-x86_64-linux-gnu.so')
 
 # Create a list of sample 3D NumPy arrays and their shapes
 arrays = [p.detach().contiguous().numpy() for p in net.parameters()]
@@ -25,6 +25,8 @@ def generateLines():
     num_lines = ctypes.c_int()
     
     num_lines = my_library.generate_lines(num_arrays, shapes_ptr, buffers_ptr, -10, 10, -10, 10)
+    if num_lines < 0:
+        raise Exception("Error generating lines")
     print(f"generated {num_lines} lines.")
     arr = np.empty((num_lines, 2, 2), dtype=np.float32)
     my_library.populateLineArray(arr.ctypes.data_as(ctypes.POINTER(ctypes.c_float)))

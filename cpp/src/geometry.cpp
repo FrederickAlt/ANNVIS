@@ -58,7 +58,7 @@ std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l)
     static DynamicArray<Line*> visited_edges(2);
 
     #ifdef DEBUG
-    if(visited_points.size() != 2)
+    if(visited_points.get_capacity() != 2)
         throw std::runtime_error("visited_points array larger than expected");
     #endif
 

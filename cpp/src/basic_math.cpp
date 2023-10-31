@@ -4,71 +4,41 @@
 #include "basic_math.h"
 #include "utils.h"
 #include "geometry.h"
+#include <sstream>
 
 extern DynamicArray<Line> lines;
 
-Matrix::Matrix()
-{
-    data = nullptr;
-    rows = 0;
-    cols = 0;
+Matrix::Matrix() : data(nullptr), rows(0), cols(0) {}
+
+Matrix::Matrix(size_t rows, size_t cols) 
+:data(std::make_unique<float[]>(rows * cols)), rows(rows), cols(cols){}
+
+Matrix::Matrix(size_t rows, size_t cols, float* buf) 
+: data(std::make_unique<float[]>(rows * cols)),rows(rows), cols(cols) {
+    std::copy(buf, buf + (rows * cols), data.get());
 }
 
-Matrix::Matrix(size_t rows, size_t cols) : rows(rows), cols(cols)
-{
-    data = new float[rows * cols];
-}
-
-Matrix::Matrix(size_t rows, size_t cols, float* buf) : rows(rows), cols(cols) {
-    data = new float[rows * cols];
-    std::memcpy(data, buf, rows * cols);
-}
-
-Matrix::Matrix(size_t rows, size_t cols, std::initializer_list<float> values) : rows(rows), cols(cols) {
+Matrix::Matrix(size_t rows, size_t cols, std::initializer_list<float> values) 
+    : data(std::make_unique<float[]>(rows * cols)), rows(rows), cols(cols) {
     if (values.size() != rows * cols) {
         throw std::invalid_argument("Initializer list size does not match matrix dimensions.");
     }
-    data = new float[rows * cols];
-    std::copy(values.begin(), values.end(), data);
-
+    std::copy(values.begin(), values.end(), data.get());
 }
 
-Matrix::~Matrix() {
-    delete[] data;
+
+Matrix::Matrix(const Matrix& other) 
+    : data(std::make_unique<float[]>(other.rows * other.cols)), rows(other.rows), cols(other.cols) {
+    std::copy(other.data.get(), other.data.get() + (rows * cols), data.get());
 }
 
-Matrix::Matrix(const Matrix& other) {
-    std::size_t n = other.rows * other.cols;
-    data = new float[n];
-    std::memcpy(data, other.data, n);
-}
 
 Matrix& Matrix::operator=(const Matrix& other) {
     if (this != &other) {
-        std::size_t n = other.rows * other.cols;
-        delete[] data;
-        data = new float[n];
-        std::memcpy(data, other.data, n);
         rows = other.rows;
         cols = other.cols;
-    }
-    return *this;
-}
-
-Matrix::Matrix(Matrix &&other) {
-    data = other.data;
-    rows = other.rows;
-    cols = other.cols;
-    other.data = nullptr;
-}
-
-Matrix& Matrix::operator=(Matrix&& other) {
-    if (this != &other) {
-        delete[] data;
-        data = other.data;
-        rows = other.rows;
-        cols = other.cols;
-        other.data = nullptr;
+        data = std::make_unique<float[]>(rows * cols);
+        std::copy(other.data.get(), other.data.get() + (rows * cols), data.get());
     }
     return *this;
 }
@@ -164,7 +134,7 @@ Vector::Vector(Matrix&& matrix) : Matrix(std::move(matrix))
 {
     if(matrix.cols != 1)
     {
-        throw std::invalid_argument("Matrix dimensions do not match.");
+        throw std::invalid_argument("Vector cols larger than 1.");
     }
 }
 
@@ -185,10 +155,12 @@ float& Vector::operator[](int i)
 
 affine_linear::affine_linear(const Matrix &W,const Vector &b) : W(W), b(b)
 {
-    if(W.cols != b.rows)
+    if(W.rows != b.rows)
     {
-        throw std::invalid_argument("Matrix dimensions do not match.");
-    }
+        std::ostringstream oss;
+        oss << "Matrix dimensions do not match. W.rows = " << W.rows << " b.rows = " << b.rows;
+        throw std::invalid_argument(oss.str());
+    }    
 }
 
 affine_linear::affine_linear()
