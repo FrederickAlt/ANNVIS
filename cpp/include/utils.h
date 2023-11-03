@@ -216,7 +216,7 @@ private:
     std::size_t index;     // Index within the container
 
 public:
-    RelativePtr() : index(0), container(nullptr) {}
+    RelativePtr() : container(nullptr),index(0) {}
     // Constructor: stores a reference to the container and the index
     RelativePtr(DynamicStack<T>& cont, std::size_t idx)
         : container(&cont), index(idx) {}

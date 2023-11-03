@@ -1,7 +1,10 @@
 #include "geometry.h"
 #include "basic_math.h"
 #include <cmath>
- 
+#ifdef DEBUG
+#include "plotter.h"
+#endif
+
 extern DynamicArray<Polygone> polygones;
 extern DynamicArray<Line> lines;
 extern DynamicArray<Point> points;
@@ -13,19 +16,18 @@ Vector Line::eval(float t)
 
 std::pair<float,float> intersect_lines(RelativePtr<Line> l1, RelativePtr<Line> l2)
 {
-    if (&l1 == &l2)
+    if (l1 == l2)
         return std::pair<float,float>(std::nan("1"),std::nan("1"));
 
-    float v11 = l1->v[0];
-    float v12 = l1->v[1];
-    float v21 = l2->v[0];
-    float v22 = l2->v[1];
-    float b1 = l2->b[0] - l1->b[0];
-    float b2 = l2->b[1] - l1->b[1];
+    Vector& v1 = l1->v;
+    Vector& v2 = l2->v;
+    Vector& b1 = l1->b;
+    Vector& b2 = l2->b;
+    Vector b = b2 - b1;
 
-    float d = v11*v22 - v12*v21;
-    float t1 = (v22*b1 - v12*b2)/d;
-    float t2 = (v11*b2 - v21*b1)/d;
+    float d = v1[0]*v2[1] - v1[1]*v2[0];
+    float t1 = (v2[1]*b[0] - b[1]*v2[0])/d;
+    float t2 = (v2[1]*t1 - b[1])/v2[1];
 
     return std::pair<float,float>(t1,t2);
 }
@@ -75,9 +77,14 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(RelativePtr<Polygo
 
         //does the point already exist?
         if(edge->points.count(t_edge)){
-            //the point is not a adjacent point to the polygone or already visited_points
+            //the point is not an adjacent point to the polygone or already visited_points
             if(!edge->points[t_edge]->member_polygones.count(poly2cut) || visited_points.contains(edge->points[t_edge]))
+            {
+                #ifdef DEBUG
+                std::cout << "Point: (" << edge->points[t_edge]->v[0] << "," << edge->points[t_edge]->v[1] << ") is not an adjacent point to the polygone or already visited_points" << std::endl;
+                #endif
                 continue;
+            }
             //add the point to the line
             l->points[t_l] = edge->points[t_edge];
         }
@@ -88,7 +95,12 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(RelativePtr<Polygo
 
             //out of the confines of the polygone
             if (upper_it == edge->points.end() || lower_it == edge->points.end())
+            {
+                #ifdef DEBUG
+                std::cout << "line: (" << l->v[0] << "," << l->v[1] << ")t + (" << l->b[0] << "," << l->b[1] << ") does not intersect edge: (" << edge->v[0] << "," << edge->v[1] << ")t + (" << edge->b[0] << "," << edge->b[1] << ")" << std::endl;
+                #endif
                 continue;
+            }
 
             //get the beneighbooring points
             auto [upper, pupper_point] = *upper_it;
@@ -104,6 +116,16 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(RelativePtr<Polygo
         if (visited_points.get_size() == 2)
                 break;
     }
+
+    #ifdef DEBUG
+    //plot the lines of the polygone and the line we are cutting with
+    LinePlotter lp(600, 800, "cutting Poly");
+    for(auto edge : poly2cut->edges)
+        lp.plotLine(edge.get(), 1, "black");
+    lp.plotLine(l.get(), 1, "red");    
+    lp.display();
+    
+    #endif
 
     //we intersected our polygone
     if(visited_edges.get_size() >0){

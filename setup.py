@@ -18,22 +18,28 @@ for dirpath, dirnames, filenames in os.walk('cpp'):
         if filename.endswith('.cpp'):
             cpp_files.append(os.path.join(dirpath, filename))
 
-flags = ['-std=c++20']
+flags = ['-std=c++20', '-Wno-reorder']
 macros = []
+libraries = []
+
 if DEBUG_MODE:
-    macros.append(('DEBUG', 1)) #extra debugging code
-    flags.append('-g') #append debug symbols
-    flags.append('-O0') #disable optimizations
+    macros.append(('DEBUG', 1))  # Define DEBUG in debug mode
+    flags.append('-g')  # Append debug symbols
+    flags.append('-O0')  # Disable optimizations
+    libraries = ['sfml-graphics', 'sfml-window', 'sfml-system']
 else:
-    flags.append('-Ofast') #optimize
+    flags.append('-Ofast')  # Optimize code in non-debug mode
 
 if not WARNINGS:
-    flags.append('-w') #suppress warnings    
+    flags.append('-w')  # Suppress all warnings
 
-setup(name = "test",
-    ext_modules=[
-        Extension('test', cpp_files,language='c++',include_dirs=['cpp/include'], 
-                  define_macros=macros,
-                  extra_compile_args=flags),
-    ],
+setup(name="test",
+      ext_modules=[
+          Extension('test', cpp_files,
+                    language='c++',
+                    include_dirs=['cpp/include'],
+                    libraries=libraries,
+                    define_macros=macros,
+                    extra_compile_args=flags),
+      ],
 )
