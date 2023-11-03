@@ -30,19 +30,20 @@ std::pair<float,float> intersect_lines(Line const* l1, Line const* l2)
     return std::pair<float,float>(t1,t2);
 }
 
-void make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Point* plower_point, Point* pupper_point){
-
-    Point* p = nullptr;
+void make_intersection_point(RelativePtr<Line> edge, RelativePtr<Line> l,float t_edge, float t_l, RelativePtr<Point> plower_point, RelativePtr<Point> pupper_point){
+    
     //generate new Point
     points.emplace_back();
-    p = points.end();
+    auto p = RelativePtr(points, points.get_size()-1);
     p->v = l->eval(t_l);
     //find the neighbored polygones
-    std::unordered_set<Polygone*> neighbor_polygones = set_intersection(pupper_point->member_polygones, plower_point->member_polygones);
+    auto neighbor_polygones = set_intersection(pupper_point->member_polygones, plower_point->member_polygones);
     //add the point to the polygones
-    for(auto poly : neighbor_polygones)
+    for(auto poly : neighbor_polygones){
+        size_t min_idx = plower_point.getOffset() < pupper_point.getOffset() ? plower_point.getOffset() : pupper_point.getOffset();
         //this makes sure that the new point does not break the circular ordering of the points
-        poly->adj_points.insert_between_adjacent_elem(p, std::pair<Point*,Point*>(plower_point, pupper_point));
+        poly->adj_points.insert(min_idx, p);
+        }
 
     //add the point to the lines
     l->points[t_l] = p;
@@ -52,10 +53,10 @@ void make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Point*
     p->member_polygones += neighbor_polygones;
 }
 
-std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l)
+std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(auto p, auto l)
 {
-    static DynamicArray<Point*> visited_points(2);
-    static DynamicArray<Line*> visited_edges(2);
+    static DynamicArray<RelativePtr<Point>> visited_points(2);
+    static DynamicArray<RelativePtr<Line>> visited_edges(2);
 
     #ifdef DEBUG
     if(visited_points.get_capacity() != 2)
@@ -67,7 +68,7 @@ std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l)
 
     for(auto edge : p->edges)
     {
-        auto [t_l,t_edge] = intersect_lines(l, edge);        
+        auto [t_l,t_edge] = intersect_lines(l, &edge.get());
         //no intersection
         if(std::isinf(t_l) || std::isnan(t_l))            
             continue;
@@ -109,18 +110,18 @@ std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l)
         auto p1_it = p->adj_points.find(visited_points[0]);
         auto p2_it = p->adj_points.find(visited_points[1]);
         polygones.emplace_back();
-        Polygone* pnewPoly = &polygones.back();
+        RelativePtr<Polygone> pnewPoly = &polygones.back();
 
         size_t d1 = (p1_it <= p2_it) ? p2_it - p1_it : p->adj_points.get_size() - (p1_it - p2_it);
         size_t d2 = p->adj_points.get_size() - d1;
 
         pnewPoly->adj_points.reserve(d1);                
-        circularIterate(p->adj_points,p1_it,p2_it,[pnewPoly](Point* val){
+        circularIterate(p->adj_points,p1_it,p2_it,[pnewPoly](RelativePtr<Point> val){
             pnewPoly->adj_points.push_back(val);
         });
 
-        DynamicArray<Point*>& new_adj_points = *(new DynamicArray<Point*>(d2));
-        circularIterate(p->adj_points,p2_it,p1_it,[&new_adj_points](Point* val){
+        DynamicArray<RelativePtr<Point>>& new_adj_points = *(new DynamicArray<RelativePtr<Point>>(d2));
+        circularIterate(p->adj_points,p2_it,p1_it,[&new_adj_points](RelativePtr<Point> val){
             new_adj_points.push_back(val);
         });
 
@@ -131,12 +132,12 @@ std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l)
         size_t d4 = p->edges.get_size() - d3;
 
         pnewPoly->edges.reserve(d3);
-        circularIterate(p->edges,l1_it,l2_it,[pnewPoly](Line* val){
+        circularIterate(p->edges,l1_it,l2_it,[pnewPoly](RelativePtr<Line> val){
             pnewPoly->edges.push_back(val);
         });
 
-        DynamicArray<Line*>& new_edges = *(new DynamicArray<Line*>(d4));
-        circularIterate(p->edges,l2_it,l1_it,[&new_edges](Line* val){
+        DynamicArray<RelativePtr<Line>>& new_edges = *(new DynamicArray<RelativePtr<Line>>(d4));
+        circularIterate(p->edges,l2_it,l1_it,[&new_edges](RelativePtr<Line> val){
             new_edges.push_back(val);
         });
 
@@ -146,5 +147,5 @@ std::pair<Point*,Point*> cut_polygone(Polygone *&p, Line *&l)
         new(p) Polygone(p->L, std::move(new_edges), std::move(new_adj_points));
    }
 
-   return std::pair<Point*,Point*>(visited_points[0],visited_points[1]);
+   return std::pair<RelativePtr<Point>,RelativePtr<Point>>(visited_points[0],visited_points[1]);
 }

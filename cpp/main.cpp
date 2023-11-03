@@ -6,9 +6,9 @@
 #include "include/geometry.h"
 #include "include/utils.h"
 
-DynamicArray<Line> lines;
-DynamicArray<Point> points;
-DynamicArray<Polygone> polygones;
+DynamicStack<Line> lines;
+DynamicStack<Point> points;
+DynamicStack<Polygone> polygones;
 
 //This updates the affine linear functions after polygone creation is done
 void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
@@ -36,27 +36,27 @@ void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
 }
 
 //find next polygone for the marching front algorithm
-Polygone* find_next_poly(Polygone* curPoly, Point* originPoint, int row){
-    for(Polygone* p : originPoint->member_polygones)
+RelativePtr<Polygone> find_next_poly(auto curPoly, auto originPoint, int row){
+    for(auto p : originPoint->member_polygones)
         if(p != curPoly && evaluates_to_zero([row,curPoly](Vector &v){return curPoly->L.eval(v,row);},curPoly)){
             return p;                
         }
     
-    return nullptr;
+    return RelativePtr<Polygone>();
 }
 
-void marching_front(Point* originPoint, Polygone* start, int row){
+void marching_front(RelativePtr<Point> originPoint, RelativePtr<Polygone> start, int row){
 
-    static Polygone* curPoly = start;
+    static auto curPoly = start;
 
     while(1){        
-        static Line* curLine = nullptr;
+        static RelativePtr<Line> curLine;
         static affine_linear* lastAffine = nullptr;
 
         //only if we actually have a new affine linear function we have to generate a new line
         if(lastAffine != &curPoly->L) {
             lastAffine = &curPoly->L;
-            curLine = &curPoly->L.find_level_set(row);
+            curLine = curPoly->L.find_level_set(row);
         }
         
         auto [cut1,cut2] = cut_polygone(curPoly, curLine);
@@ -64,7 +64,7 @@ void marching_front(Point* originPoint, Polygone* start, int row){
         if(cut1 != originPoint){
             //if we just start out, then we need to also progress on the other side
             if(cut2 != originPoint){
-                Polygone* nextPoly = find_next_poly(curPoly, cut2, row);
+                RelativePtr<Polygone> nextPoly = find_next_poly(curPoly, cut2, row);
                 marching_front(cut2, nextPoly,row);                             
             }
             curPoly = find_next_poly(curPoly, cut1, row);
@@ -73,8 +73,8 @@ void marching_front(Point* originPoint, Polygone* start, int row){
     }
 }
 
-void marching_front(Polygone* start, int row){
-    marching_front(nullptr, start, row);
+void marching_front(auto start, int row){
+    marching_front(RelativePtr<Point>(), start, row);
 }
 
 extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buffers, float x_min, float x_max, float y_min, float y_max) {
@@ -99,11 +99,17 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
         std::cout << "starting with layer " << h+1 << std::endl;
 
         for(int row=0; row < shapes[h*2][0]; row++) {
+            #ifndef DEBUG
             display_progress(row, shapes[h*2][0]);
+            #endif
 
             //find the first polygone where the affine linear function passes through 0  
             std::cout << "searching for starting polygone" << std::endl;          
-            Polygone* start = find_starting_polygone(h, polygones.begin());
+            auto start = find_starting_polygone(h, RelativePtr<Polygone>(polygones,0));
+            if (!start.isValid()) {
+                std::cout << "no starting polygone found for row "<< row << std::endl;
+                continue;
+            }
             std::cout << "found starting polygone" << std::endl;
             //start a marching fron algorithm at both ends to split polygones up
             marching_front(start,row);

@@ -8,53 +8,58 @@
 
 extern DynamicArray<Line> lines;
 
-Matrix::Matrix() : data(nullptr), rows(0), cols(0) {}
+Matrix::Matrix() : _data(nullptr), _rows(0), _cols(0) {}
 
 Matrix::Matrix(size_t rows, size_t cols) 
-:data(std::make_unique<float[]>(rows * cols)), rows(rows), cols(cols){}
+    : _data(std::make_unique<float[]>(rows * cols)), _rows(rows), _cols(cols) {}
 
 Matrix::Matrix(size_t rows, size_t cols, float* buf) 
-: data(std::make_unique<float[]>(rows * cols)),rows(rows), cols(cols) {
-    std::copy(buf, buf + (rows * cols), data.get());
+    : _data(std::make_unique<float[]>(rows * cols)), _rows(rows), _cols(cols) {
+    std::copy(buf, buf + (rows * cols), _data.get());
 }
 
 Matrix::Matrix(size_t rows, size_t cols, std::initializer_list<float> values) 
-    : data(std::make_unique<float[]>(rows * cols)), rows(rows), cols(cols) {
-    if (values.size() != rows * cols) {
+    : _data(std::make_unique<float[]>(rows * cols)), _rows(rows), _cols(cols) {
+    #ifdef DEBUG
+    if (values.size() != _rows * _cols) {
         throw std::invalid_argument("Initializer list size does not match matrix dimensions.");
     }
-    std::copy(values.begin(), values.end(), data.get());
+    #endif
+    std::copy(values.begin(), values.end(), _data.get());
 }
 
-
-Matrix::Matrix(const Matrix& other) 
-    : data(std::make_unique<float[]>(other.rows * other.cols)), rows(other.rows), cols(other.cols) {
-    std::copy(other.data.get(), other.data.get() + (rows * cols), data.get());
+Matrix::Matrix(const Matrix& other)
+    : _data(std::make_unique<float[]>(other._rows * other._cols)), _rows(other._rows), _cols(other._cols) {
+    std::copy(other._data.get(), other._data.get() + (_rows * _cols), _data.get());
 }
-
 
 Matrix& Matrix::operator=(const Matrix& other) {
     if (this != &other) {
-        rows = other.rows;
-        cols = other.cols;
-        data = std::make_unique<float[]>(rows * cols);
-        std::copy(other.data.get(), other.data.get() + (rows * cols), data.get());
+        _rows = other._rows;
+        _cols = other._cols;
+        _data = std::make_unique<float[]>(_rows * _cols);
+        std::copy(other._data.get(), other._data.get() + (_rows * _cols), _data.get());
     }
     return *this;
 }
 
-Matrix Matrix::operator*(const Matrix& other) const{
-    if (this->cols != other.rows) {
+const std::size_t Matrix::rows() const { return _rows; }
+const std::size_t Matrix::cols() const { return _cols; }
+
+Matrix Matrix::operator*(const Matrix &other) const {
+    #ifdef DEBUG
+    if (this->_cols != other._rows) {
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
-    Matrix result(this->rows, other.cols);
-    for (uint i = 0; i < this->rows; i++) {
-        for (uint j = 0; j < other.cols; j++) {
+    #endif
+    Matrix result(this->_rows, other._cols);
+    for (uint i = 0; i < this->_rows; i++) {
+        for (uint j = 0; j < other._cols; j++) {
             float sum = 0;
-            for (uint k = 0; k < this->cols; k++) {
-                sum += this->data[i * this->cols + k] * other.data[k * other.cols + j];
+            for (uint k = 0; k < this->_cols; k++) {
+                sum += this->_data[i * this->_cols + k] * other._data[k * other._cols + j];
             }
-            result.data[i * result.cols + j] = sum;
+            result._data[i * result._cols + j] = sum;
         }
     }
     return result;
@@ -62,14 +67,15 @@ Matrix Matrix::operator*(const Matrix& other) const{
 
 Matrix Matrix::operator*(float t) const
 {
-    Matrix result(this->rows, this->cols);
-    for (uint i = 0; i < this->rows; i++) {
-        for (uint j = 0; j < this->cols; j++) {
-            result.data[i * result.cols + j] = this->data[i * this->cols + j] * t;
+    Matrix result(this->rows(), this->cols());
+    for (uint i = 0; i < this->rows(); i++) {
+        for (uint j = 0; j < this->cols(); j++) {
+            result._data[i * result.cols() + j] = this->_data[i * this->cols() + j] * t;
         }
     }
     return result;
 }
+
 
 affine_linear Matrix::operator*(const affine_linear &other) const
 {
@@ -78,64 +84,67 @@ affine_linear Matrix::operator*(const affine_linear &other) const
 
 Matrix Matrix::operator+(const Matrix &other) const
 {
-    if (this->cols != other.cols || this->rows != other.rows) {
+    #ifdef DEBUG
+    if (this->cols() != other.cols() || this->rows() != other.rows()) {
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
-    Matrix result(this->rows, other.cols);
-    for (uint i = 0; i < this->rows; i++) {
-        for (uint j = 0; j < other.cols; j++) {
-            result.data[i * result.cols + j] = this->data[i * this->cols + j] + other.data[i * other.cols + j];
+    #endif
+    Matrix result(this->rows(), other.cols());
+    for (uint i = 0; i < this->rows(); i++) {
+        for (uint j = 0; j < other.cols(); j++) {
+            result._data[i * result.cols() + j] = this->_data[i * this->cols() + j] + other._data[i * other.cols() + j];
         }
     }
     return result;
 }
+
 
 Matrix Matrix::operator-(const Matrix &other) const
 {
-    if (this->cols != other.cols || this->rows != other.rows) {
+    #ifdef DEBUG
+    if (this->cols() != other.cols() || this->rows() != other.rows()) {
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
-    Matrix result(this->rows, other.cols);
-    for (uint i = 0; i < this->rows; i++) {
-        for (uint j = 0; j < other.cols; j++) {
-            result.data[i * result.cols + j] = this->data[i * this->cols + j] - other.data[i * other.cols + j];
+    #endif
+    Matrix result(this->rows(), other.cols());
+    for (uint i = 0; i < this->rows(); i++) {
+        for (uint j = 0; j < other.cols(); j++) {
+            result._data[i * result.cols() + j] = this->_data[i * this->cols() + j] - other._data[i * other.cols() + j];
         }
     }
     return result;
 }
 
-float* Matrix::operator[](int i) const {
-    return &data[i * cols];
+float* Matrix::operator[](size_t i) const {
+    #ifdef DEBUG
+    if (i >= this->rows()) {
+        throw std::invalid_argument("Index out of bounds.");
+    }
+    #endif
+    return &_data[i * cols()];
 }
 
-void Matrix::zero_out_row(int row)
+void Matrix::zero_out_row(size_t row)
 {
-    memset(&data[row * cols], 0, cols * sizeof(float));
+    memset(&_data[row * cols()], 0, cols() * sizeof(float));
 }
 
-Vector::Vector() : Matrix()
-{
+Vector::Vector() : Matrix(){}
 
-}
+Vector::Vector(int rows) : Matrix(rows, 1){}
 
-Vector::Vector(int rows) : Matrix(rows, 1)
-{
-}
+Vector::Vector(int rows, float *buf) : Matrix(rows, 1, buf){}
 
-Vector::Vector(int rows, float *buf) : Matrix(rows, 1, buf)
-{
-}
-
-Vector::Vector(std::initializer_list<float> values) : Matrix(values.size(), 1, values)
-{
-}
+Vector::Vector(std::initializer_list<float> values) : Matrix(values.size(), 1, values){}
 
 Vector::Vector(Matrix&& matrix) : Matrix(std::move(matrix))
 {
-    if(matrix.cols != 1)
+    #ifdef DEBUG
+    if(matrix.cols() != 1)
     {
         throw std::invalid_argument("Vector cols larger than 1.");
     }
+    #endif
 }
 
 Vector Vector::operator+(const Vector &other) const
@@ -143,24 +152,26 @@ Vector Vector::operator+(const Vector &other) const
     return Vector(Matrix::operator+(other));
 }
 
-float Vector::operator[](int i) const
+float Vector::operator[](size_t i) const
 {
     return Matrix::operator[](i)[0];
 }
 
-float& Vector::operator[](int i)
+float& Vector::operator[](size_t i)
 {
     return Matrix::operator[](i)[0];
 }
 
 affine_linear::affine_linear(const Matrix &W,const Vector &b) : W(W), b(b)
 {
-    if(W.rows != b.rows)
+    #ifdef DEBUG
+    if(W.rows() != b.rows())
     {
         std::ostringstream oss;
-        oss << "Matrix dimensions do not match. W.rows = " << W.rows << " b.rows = " << b.rows;
+        oss << "Matrix dimensions do not match. W.rows = " << W.rows() << " b.rows = " << b.rows();
         throw std::invalid_argument(oss.str());
     }    
+    #endif
 }
 
 affine_linear::affine_linear()
@@ -180,26 +191,28 @@ affine_linear affine_linear::operator+(const Vector &other)
 }
 
 // find the level sets of the components of the affine linear function f(x) = Wx + b
-Line& affine_linear::find_level_set(int i) const
+RelativePtr<Line> affine_linear::find_level_set(int i) const
 {
     lines.emplace_back();
     Vector& v = lines.back().v;
     Vector& c = lines.back().b;
 
     v[0] = 1;
-    v[1] = W[i*W.cols][0]/W[i*W.cols][1];
+    v[1] = W[i*W.cols()][0]/W[i*W.cols()][1];
     c[0] = 0;
-    c[1] = -b[i]/W[i*W.cols][1];
+    c[1] = -b[i]/W[i*W.cols()][1];
 
-    return lines.back();
+    return RelativePtr(lines, lines.get_size()-1);
 }
 
 affine_linear::affine_linear(Matrix &&W, Vector &&b) : W(std::move(W)), b(std::move(b))
 {
-    if(W.cols != b.rows)
+    #ifdef DEBUG
+    if(W.rows() != b.rows())
     {
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
+    #endif
 }
 
 Vector affine_linear::eval(const Vector &v) const
@@ -210,9 +223,9 @@ Vector affine_linear::eval(const Vector &v) const
 float affine_linear::eval(const Vector& v, int row) const
 {
     float sum = 0;
-    for(uint i = 0; i < v.rows; i++)
+    for(uint i = 0; i < v.rows(); i++)
     {
-        sum += W[row*W.cols + i][0] * v[i];
+        sum += W[row*W.cols() + i][0] * v[i];
     }
     return sum + b[row];
 }

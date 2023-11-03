@@ -1,13 +1,13 @@
-#include "utils.h"
-#include "geometry.h"
-#include "basic_math.h"
+
 #include <iomanip>
 #include <unordered_set>
 #include "utils.h"
+#include "geometry.h"
+#include "basic_math.h"
 
-extern DynamicArray<Line> lines;
-extern DynamicArray<Point> points;
-extern DynamicArray<Polygone> polygones;
+extern DynamicStack<Line> lines;
+extern DynamicStack<Point> points;
+extern DynamicStack<Polygone> polygones;
 
 
 void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float x_max, float y_min, float y_max){
@@ -23,82 +23,87 @@ void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float 
     //construct the lines of the initial rectangle
     lines.push_back({
         {x_min, y_max}, {x_max, 0},{
-            {0.0, &points[0]},
-            {1.0, &points[1]}
+            {0.0, RelativePtr(points,0)},
+            {1.0, RelativePtr(points,1)}
         }
     });
     lines.push_back({
         {x_max, y_max}, {0, y_min},{
-            {0.0, &points[1]},
-            {1.0, &points[2]}
+            {0.0, RelativePtr(points,1)},
+            {1.0, RelativePtr(points,2)}
         }
     });
     lines.push_back({
         {x_max, y_min}, {x_min, 0},{
-            {0.0, &points[2]},
-            {1.0, &points[3]}
+            {0.0, RelativePtr(points,2)},
+            {1.0, RelativePtr(points,3)}
         }
     });
     lines.push_back({
         {x_min, y_min}, {0, y_max},{
-            {0.0, &points[3]},
-            {1.0, &points[0]}
+            {0.0, RelativePtr(points,3)},
+            {1.0, RelativePtr(points,0)}
         }
     });
 
     //construct the initial polygone
     Matrix W(shapes[0][0],shapes[0][1],buffers[0]);
     Vector b(shapes[1][0],buffers[1]);
-    DynamicArray lines_pointers({&lines[0], &lines[1], &lines[2], &lines[3]});
-    DynamicArray point_pointers({&points[0], &points[1], &points[2], &points[3]});
+    DynamicArray<RelativePtr<Line>> lines_pointers({RelativePtr(lines,0), RelativePtr(lines,1),RelativePtr(lines,2),RelativePtr(lines,3)});
+    DynamicArray<RelativePtr<Point>> point_pointers({RelativePtr(points,0), RelativePtr(points,1),RelativePtr(points,2),RelativePtr(points,3)});
     Polygone p = Polygone(affine_linear(W,b),std::move(lines_pointers),std::move(point_pointers));
     polygones.push_back(std::move(p));
+
+    for(auto p : points)
+        p.member_polygones.insert(RelativePtr(polygones,0));
 }
 
 
-Polygone* find_starting_polygone(int i,Polygone* start)
+RelativePtr<Polygone> find_starting_polygone(int i, RelativePtr<Polygone> start)
 {
-    static std::unordered_set<Polygone*> visited;
+    static std::unordered_set<RelativePtr<Polygone>> visited;
     visited.clear();
-    Polygone* cur_poly = start;
+    auto cur_poly = start;
 
     float min = std::numeric_limits<float>::max();
-    float max = std::numeric_limits<float>::min();
-    Point* pmin_point = nullptr;
-    Point* pmax_point = nullptr;
+    float max = -std::numeric_limits<float>::max();
+    auto pmin_point = RelativePtr<Point>();
+    auto pmax_point = RelativePtr<Point>();
     
     while(1){
-        std::cout << "cur_poly->adj_points contains: " << cur_poly->adj_points.get_size() << std::endl;
+        
         for (auto& p : cur_poly->adj_points)
         {
             float val = cur_poly->L.eval(p->v)[i];
             if (val < min)
-            {
+            {                
                 min = val;
                 pmin_point = p;
             }
             if (val > max)
-            {
+            {             
                 max = val;
                 pmax_point = p;
             }
         }
-        if (signum(max) == signum(min) or signum(max) == 0 or signum(min) == 0)
+        if (signum(max) != signum(min) or signum(max) == 0 or signum(min) == 0)
             return cur_poly;
         
-        Point* chosen_point = (min > 0) ? pmin_point : pmax_point;
+        auto chosen_point = (min > 0) ? pmin_point : pmax_point;
         #ifdef DEBUG
-        if(chosen_point == nullptr)
+        if(!chosen_point.isValid())
             throw std::runtime_error("chosen_point is nullptr");
         #endif
+
 
         for (auto& it : chosen_point->member_polygones) {
             if (!visited.count(it)) {  // Check if the polygon is not visited
                 visited.insert(cur_poly);  // Mark the polygon as visited
-                cur_poly = it;
+                cur_poly = it;  // Move to the next polygon
                 break;
             }
         }
+        return RelativePtr<Polygone>();
     }
 }
 

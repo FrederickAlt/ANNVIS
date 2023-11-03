@@ -9,12 +9,14 @@ class Line;
 class Matrix
 {
     protected:
-    std::unique_ptr<float[]> data;
+    std::unique_ptr<float[]> _data;
+    std::size_t _rows;
+    std::size_t _cols;
 
     public:
-    std::size_t rows;
-    std::size_t cols;
-
+    const std::size_t rows() const;
+    const std::size_t cols() const;
+    
     Matrix operator*(const Matrix& other) const;
     Matrix operator*(float t) const;
     affine_linear operator*(const affine_linear& other) const;
@@ -29,8 +31,8 @@ class Matrix
     Matrix& operator=(const Matrix& other);
     Matrix(Matrix&& other) = default;
     Matrix& operator=(Matrix&& other)=default;
-    float* operator [] (int i) const;
-    void zero_out_row(int row);
+    float* operator [] (size_t i) const;
+    void zero_out_row(size_t row);
 };
 
 class Vector : public Matrix {
@@ -42,9 +44,12 @@ class Vector : public Matrix {
     Vector(Matrix&& matrix);
 
     Vector operator+(const Vector& other) const;
-    float operator[](int i) const;
-    float& operator[](int i);
+    float operator[](size_t i) const;
+    float& operator[](size_t i);
 };
+
+template<typename T>
+class RelativePtr;
 
 class affine_linear{
     public:
@@ -56,7 +61,7 @@ class affine_linear{
     affine_linear(Matrix&& W, Vector&& b);
     Vector operator*(const Vector& other) const;
     affine_linear operator+(const Vector& other);
-    Line& find_level_set(int i) const;
+    RelativePtr<Line> find_level_set(int i) const;
     float eval(const Vector& v, int row) const;
     Vector eval(const Vector& v) const;
 };
