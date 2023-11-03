@@ -11,7 +11,7 @@ Vector Line::eval(float t)
     return v*t + b;
 }
 
-std::pair<float,float> intersect_lines(Line const* l1, Line const* l2)
+std::pair<float,float> intersect_lines(RelativePtr<Line> l1, RelativePtr<Line> l2)
 {
     if (&l1 == &l2)
         return std::pair<float,float>(std::nan("1"),std::nan("1"));
@@ -53,7 +53,7 @@ void make_intersection_point(RelativePtr<Line> edge, RelativePtr<Line> l,float t
     p->member_polygones += neighbor_polygones;
 }
 
-std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(auto p, auto l)
+std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(RelativePtr<Polygone>poly2cut, RelativePtr<Line>l)
 {
     static DynamicArray<RelativePtr<Point>> visited_points(2);
     static DynamicArray<RelativePtr<Line>> visited_edges(2);
@@ -66,9 +66,9 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(auto p, auto l)
     visited_points.clear();    
     visited_edges.clear();
 
-    for(auto edge : p->edges)
+    for(auto edge : poly2cut->edges)
     {
-        auto [t_l,t_edge] = intersect_lines(l, &edge.get());
+        auto [t_l,t_edge] = intersect_lines(l, edge);
         //no intersection
         if(std::isinf(t_l) || std::isnan(t_l))            
             continue;
@@ -76,7 +76,7 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(auto p, auto l)
         //does the point already exist?
         if(edge->points.count(t_edge)){
             //the point is not a adjacent point to the polygone or already visited_points
-            if(!edge->points[t_edge]->member_polygones.count(p) || visited_points.contains(edge->points[t_edge]))
+            if(!edge->points[t_edge]->member_polygones.count(poly2cut) || visited_points.contains(edge->points[t_edge]))
                 continue;
             //add the point to the line
             l->points[t_l] = edge->points[t_edge];
@@ -95,7 +95,7 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(auto p, auto l)
             auto [lower, plower_point] = *lower_it;
 
             //is the intersection within the confines of the polygone?
-            if(pupper_point->member_polygones.count(p) && plower_point->member_polygones.count(p))            
+            if(pupper_point->member_polygones.count(poly2cut) && plower_point->member_polygones.count(poly2cut))            
                 make_intersection_point(edge, l, t_edge, t_l, plower_point, pupper_point);            
         }
         visited_points.push_back_unique(edge->points[t_edge]);
@@ -107,44 +107,44 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(auto p, auto l)
 
     //we intersected our polygone
     if(visited_edges.get_size() >0){
-        auto p1_it = p->adj_points.find(visited_points[0]);
-        auto p2_it = p->adj_points.find(visited_points[1]);
+        auto p1_it = poly2cut->adj_points.find(visited_points[0]);
+        auto p2_it = poly2cut->adj_points.find(visited_points[1]);
         polygones.emplace_back();
-        RelativePtr<Polygone> pnewPoly = &polygones.back();
+        RelativePtr<Polygone> pnewPoly = RelativePtr<Polygone>(polygones, polygones.get_size()-1);
 
-        size_t d1 = (p1_it <= p2_it) ? p2_it - p1_it : p->adj_points.get_size() - (p1_it - p2_it);
-        size_t d2 = p->adj_points.get_size() - d1;
+        size_t d1 = (p1_it <= p2_it) ? p2_it - p1_it : poly2cut->adj_points.get_size() - (p1_it - p2_it);
+        size_t d2 = poly2cut->adj_points.get_size() - d1;
 
         pnewPoly->adj_points.reserve(d1);                
-        circularIterate(p->adj_points,p1_it,p2_it,[pnewPoly](RelativePtr<Point> val){
+        circularIterate(poly2cut->adj_points,p1_it,p2_it,[pnewPoly](RelativePtr<Point> val){
             pnewPoly->adj_points.push_back(val);
         });
 
         DynamicArray<RelativePtr<Point>>& new_adj_points = *(new DynamicArray<RelativePtr<Point>>(d2));
-        circularIterate(p->adj_points,p2_it,p1_it,[&new_adj_points](RelativePtr<Point> val){
+        circularIterate(poly2cut->adj_points,p2_it,p1_it,[&new_adj_points](RelativePtr<Point> val){
             new_adj_points.push_back(val);
         });
 
-        auto l1_it = p->edges.find(visited_edges[0]);
-        auto l2_it = p->edges.find(visited_edges[1]);
+        auto l1_it = poly2cut->edges.find(visited_edges[0]);
+        auto l2_it = poly2cut->edges.find(visited_edges[1]);
 
-        size_t d3 = (l1_it <= l2_it) ? l2_it - l1_it : p->edges.get_size() - (l1_it - l2_it);
-        size_t d4 = p->edges.get_size() - d3;
+        size_t d3 = (l1_it <= l2_it) ? l2_it - l1_it : poly2cut->edges.get_size() - (l1_it - l2_it);
+        size_t d4 = poly2cut->edges.get_size() - d3;
 
         pnewPoly->edges.reserve(d3);
-        circularIterate(p->edges,l1_it,l2_it,[pnewPoly](RelativePtr<Line> val){
+        circularIterate(poly2cut->edges,l1_it,l2_it,[pnewPoly](RelativePtr<Line> val){
             pnewPoly->edges.push_back(val);
         });
 
         DynamicArray<RelativePtr<Line>>& new_edges = *(new DynamicArray<RelativePtr<Line>>(d4));
-        circularIterate(p->edges,l2_it,l1_it,[&new_edges](RelativePtr<Line> val){
+        circularIterate(poly2cut->edges,l2_it,l1_it,[&new_edges](RelativePtr<Line> val){
             new_edges.push_back(val);
         });
 
-        pnewPoly->L = p->L;
+        pnewPoly->L = poly2cut->L;
 
         //replace the old polygone
-        new(p) Polygone(p->L, std::move(new_edges), std::move(new_adj_points));
+        new(&poly2cut.get()) Polygone(poly2cut->L, std::move(new_edges), std::move(new_adj_points));
    }
 
    return std::pair<RelativePtr<Point>,RelativePtr<Point>>(visited_points[0],visited_points[1]);

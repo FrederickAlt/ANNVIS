@@ -92,7 +92,7 @@ RelativePtr<Polygone> find_starting_polygone(int i, RelativePtr<Polygone> start)
         auto chosen_point = (min > 0) ? pmin_point : pmax_point;
         #ifdef DEBUG
         if(!chosen_point.isValid())
-            throw std::runtime_error("chosen_point is nullptr");
+            throw std::runtime_error("chosen_point is invalid");
         #endif
 
 
