@@ -8,6 +8,9 @@
 #include <algorithm>
 
 template<typename T>
+class RelativePtr;
+
+template<typename T>
 class DynamicStack {
 protected:    
     size_t capacity;
@@ -43,14 +46,6 @@ public:
     DynamicStack(DynamicStack&&) = default;
     DynamicStack& operator=(DynamicStack&&) = default;
 
-    T* begin() {
-        return data.get();
-    }
-
-    T* end() {
-        return data.get() + size;
-    }
-
     bool push_back_unique(const T& value) {
         // Check if the value already exists in the DynamicArray
         auto it = std::find(data.get(), data.get() + size, value);
@@ -61,6 +56,22 @@ public:
             return true;
         }
         return false;
+    }
+
+    T* begin() {
+        return data.get();
+    }
+
+    T* end() {
+        return data.get() + size;
+    }
+
+    const T* end() const {
+        return data.get() + size;
+    }
+
+    const T* begin() const {
+        return data.get();
     }
 
     const T* cbegin() const {
@@ -80,14 +91,13 @@ public:
         return capacity;
     }
 
-    T* find(const T& value) {
+    RelativePtr<T> find(T& value) {
         // Use std::find to locate the value in the DynamicArray
         auto it = std::find(data.get(), data.get() + size, value);
         
         // If value is found, return the iterator, otherwise return the "end" iterator
-        return (it != data.get() + size) ? it : data.get() + size;
+        return (it != data.get() + size) ? RelativePtr<T>(*this, it - data.get()) : RelativePtr<T>();
     }
-
 
     void reserve(size_t new_capacity) {
         if (new_capacity > capacity) {
@@ -145,6 +155,13 @@ public:
 
     void clear() {
         size = 0;
+    }
+
+    DynamicStack& operator+=(const DynamicStack& other) {
+        for (const auto& elem : other) {
+            push_back(elem);
+        }
+        return *this;
     }
 };
 
@@ -249,6 +266,41 @@ public:
         return !(*this == other);
     }
 
+    RelativePtr& operator++() {
+        index += 1; // Increment the value
+        if(index >= container->get_size())
+            index = 0;
+        return *this; // Return the incremented object
+    }
+
+    RelativePtr operator++(int) {
+        RelativePtr temp = *this;
+        index += 1; // Increment the value
+        if(index >= container->get_size())
+            index = 0;
+        return temp; // Return the incremented object
+    }
+
+    bool operator<(const RelativePtr& other) const {
+        return this->index < other.getOffset();
+    }
+
+    bool operator>(const RelativePtr& other) const {
+        return this->index > other.getOffset();
+    }
+
+    bool operator<=(const RelativePtr& other) const {
+        return this->index <= other.getOffset();
+    }
+
+    bool operator>=(const RelativePtr& other) const {
+        return this->index >= other.getOffset();
+    }
+
+    int operator-(const RelativePtr& other) const {
+        return this->index - other.getOffset();
+    }
+    
     std::uintptr_t getOffset() const {return index;}
 };
 
@@ -290,17 +342,6 @@ bool evaluates_to_zero(Func f, RelativePtr<Polygone> poly){
     return false;
 }
 
-template <typename Container, typename Iter, typename Func>
-void circularIterate(Container& container, Iter it1, Iter it2, Func func) {
-    auto it = it1;
-    do {
-        func(*it);
-        if (++it == container.end()) {
-            it = container.begin();
-        }
-    } while (it != std::next(it2));
-}
-
 void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float x_max, float y_min, float y_max);
 
 RelativePtr<Polygone> find_starting_polygone(int i, RelativePtr<Polygone> start);
@@ -310,23 +351,19 @@ void display_progress(int current, int total);
 #include <unordered_set>
 
 template<typename T>
-std::unordered_set<RelativePtr<T>> set_intersection(
-    const std::unordered_set<RelativePtr<T>>& set1,
-    const std::unordered_set<RelativePtr<T>>& set2) {
+DynamicArray<RelativePtr<T>> set_intersection(
+    const DynamicArray<RelativePtr<T>>& array1,
+    const DynamicArray<RelativePtr<T>>& array2) {
     
-    std::unordered_set<RelativePtr<T>> result;
+    DynamicArray<RelativePtr<T>> result;
 
-    // Iterate over the smaller set to minimize the number of lookups
-    if (set1.size() < set2.size()) {
-        for (const auto& elem : set1) {
-            if (set2.find(elem) != set2.end()) {
-                result.insert(elem);
-            }
-        }
-    } else {
-        for (const auto& elem : set2) {
-            if (set1.find(elem) != set1.end()) {
-                result.insert(elem);
+    // Iterate over the first array
+    for (const auto& elem1 : array1) {
+        // Check each element of the first array against all elements in the second array
+        for (const auto& elem2 : array2) {
+            if (elem1 == elem2) {
+                result.push_back(elem1);
+                break; // Once found, no need to check further
             }
         }
     }

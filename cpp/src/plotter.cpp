@@ -7,8 +7,7 @@ LinePlotter::LinePlotter(unsigned int width, unsigned int height, const std::str
     : window(sf::VideoMode(width, height), title) {   
 
     sf::View view(sf::Vector2f(0.f, 0.f), sf::Vector2f(12.f, 12.f));
-    view.setCenter(0.f, 0.f); // Center at (0, 0)
-    
+    view.setCenter(0.f, 0.f); // Center at (0, 0)    
     window.setView(view);
      
 }
@@ -33,7 +32,7 @@ sf::Color LinePlotter::getColorFromString(const std::string& color) {
 void LinePlotter::plotLine(const Line& line, float t, const std::string& color) {
     const auto& v = line.v;
     const auto& b = line.b;
-
+    
     sf::RectangleShape shape(sf::Vector2f(std::sqrt(v[0] * v[0] + v[1] * v[1]) * t, .3));    
     shape.setPosition(b[0], b[1]);
     shape.setRotation(std::atan2(v[1], v[0]) * 180 / M_PI); // Rotation based on the vector v
@@ -68,10 +67,6 @@ void LinePlotter::display() {
         maxY = std::max(maxY, bounds.top + bounds.height);
     }
 
-    for (const auto& point : points) {
-        window.draw(point);
-    }
-
     // Now, set the view to encompass all our lines
     sf::View view;
     view.setCenter((minX + maxX) / 2, (minY + maxY) / 2);
@@ -80,6 +75,7 @@ void LinePlotter::display() {
     // Apply a margin if desired
     float margin = 50.f; // This is an arbitrary margin value
     view.setSize(view.getSize().x + margin, view.getSize().y + margin);
+    view.setSize(view.getSize().x, -view.getSize().y);
 
     // Set the view to the window before drawing
     window.setView(view);
@@ -90,6 +86,11 @@ void LinePlotter::display() {
     // Draw all lines
     for (auto& shape : lines) {
         window.draw(shape);
+    }
+
+    // Draw all points
+    for (const auto& point : points) {
+        window.draw(point);
     }
 
     // Display everything we have drawn

@@ -24,25 +24,25 @@ void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float 
     lines.push_back({
         {x_min, y_max}, {x_max, 0},{
             {0.0, RelativePtr(points,0)},
-            {1.0, RelativePtr(points,1)}
+            {2.0, RelativePtr(points,1)}
         }
     });
     lines.push_back({
         {x_max, y_max}, {0, y_min},{
             {0.0, RelativePtr(points,1)},
-            {1.0, RelativePtr(points,2)}
+            {2.0, RelativePtr(points,2)}
         }
     });
     lines.push_back({
         {x_max, y_min}, {x_min, 0},{
             {0.0, RelativePtr(points,2)},
-            {1.0, RelativePtr(points,3)}
+            {2.0, RelativePtr(points,3)}
         }
     });
     lines.push_back({
         {x_min, y_min}, {0, y_max},{
             {0.0, RelativePtr(points,3)},
-            {1.0, RelativePtr(points,0)}
+            {2.0, RelativePtr(points,0)}
         }
     });
 
@@ -52,10 +52,14 @@ void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float 
     DynamicArray<RelativePtr<Line>> lines_pointers({RelativePtr(lines,0), RelativePtr(lines,1),RelativePtr(lines,2),RelativePtr(lines,3)});
     DynamicArray<RelativePtr<Point>> point_pointers({RelativePtr(points,0), RelativePtr(points,1),RelativePtr(points,2),RelativePtr(points,3)});
     Polygone p = Polygone(affine_linear(W,b),std::move(lines_pointers),std::move(point_pointers));
-    polygones.push_back(std::move(p));
 
-    for(auto p : points)
-        p.member_polygones.insert(RelativePtr(polygones,0));
+    for(auto& point : points)
+        point.member_polygones.push_back(RelativePtr(polygones,0));
+
+    for(int i=0; i < 4; i++)
+        p.adj_points.push_back(RelativePtr(points,i));
+
+    polygones.push_back(std::move(p));
 }
 
 
