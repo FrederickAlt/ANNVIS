@@ -31,7 +31,7 @@ struct Line{
     std::map <float, RelativePtr<Point>> points;
 
     Vector eval(float t);
-    Line(Vector v, Vector b, std::map<float, RelativePtr<Point>>  p) : v(std::move(v)), b(std::move(b)), points(std::move(p)) {};
+    Line(Vector b,Vector v, std::map<float, RelativePtr<Point>>  p) : v(std::move(v)), b(std::move(b)), points(std::move(p)) {};
     Line() : v(2), b(2) {};
 };
 

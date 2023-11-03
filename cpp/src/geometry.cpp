@@ -70,10 +70,27 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(RelativePtr<Polygo
 
     for(auto edge : poly2cut->edges)
     {
+        #ifdef DEBUG
+        //plot the lines of the polygone and the line we are cutting with
+        LinePlotter lp(600, 800, "cutting Poly");
+        
+        lp.plotLine(edge.get(), 2, "black");
+        lp.plotLine(l.get(), 2, "red");
+        #endif
+
         auto [t_l,t_edge] = intersect_lines(l, edge);
         //no intersection
-        if(std::isinf(t_l) || std::isnan(t_l))            
+        if(std::isinf(t_l) || std::isnan(t_l)){
+            #ifdef DEBUG
+            std::cout << "Lines don't intersect because t_lt is invalid " << std::endl;
+            lp.display();
+            #endif            
             continue;
+        }
+
+        #ifdef DEBUG
+        lp.plotPoint(edge->eval(t_edge));
+        #endif
 
         //does the point already exist?
         if(edge->points.count(t_edge)){
@@ -82,6 +99,7 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(RelativePtr<Polygo
             {
                 #ifdef DEBUG
                 std::cout << "Point: (" << edge->points[t_edge]->v[0] << "," << edge->points[t_edge]->v[1] << ") is not an adjacent point to the polygone or already visited_points" << std::endl;
+                lp.display();
                 #endif
                 continue;
             }
@@ -97,7 +115,8 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(RelativePtr<Polygo
             if (upper_it == edge->points.end() || lower_it == edge->points.end())
             {
                 #ifdef DEBUG
-                std::cout << "line: (" << l->v[0] << "," << l->v[1] << ")t + (" << l->b[0] << "," << l->b[1] << ") does not intersect edge: (" << edge->v[0] << "," << edge->v[1] << ")t + (" << edge->b[0] << "," << edge->b[1] << ")" << std::endl;
+                std::cout << "lines don't intersect because the intersection is out of the bounds of the polygone" << std::endl;
+                lp.display();
                 #endif
                 continue;
             }
@@ -107,8 +126,20 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(RelativePtr<Polygo
             auto [lower, plower_point] = *lower_it;
 
             //is the intersection within the confines of the polygone?
-            if(pupper_point->member_polygones.count(poly2cut) && plower_point->member_polygones.count(poly2cut))            
-                make_intersection_point(edge, l, t_edge, t_l, plower_point, pupper_point);            
+            if(pupper_point->member_polygones.count(poly2cut) && plower_point->member_polygones.count(poly2cut)){
+                make_intersection_point(edge, l, t_edge, t_l, plower_point, pupper_point);
+                #ifdef DEBUG
+                lp.plotPoint(edge->points[t_edge].get());
+                lp.display();
+                #endif
+            }
+            else{
+                #ifdef DEBUG
+                std::cout << "lines don't intersect because the intersection is out of the bounds of the polygone" << std::endl;
+                lp.display();
+                #endif
+                continue;
+            }
         }
         visited_points.push_back_unique(edge->points[t_edge]);
         visited_edges.push_back_unique(edge);
@@ -116,17 +147,6 @@ std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(RelativePtr<Polygo
         if (visited_points.get_size() == 2)
                 break;
     }
-
-    #ifdef DEBUG
-    //plot the lines of the polygone and the line we are cutting with
-    LinePlotter lp(600, 800, "cutting Poly");
-    for(auto edge : poly2cut->edges)
-        lp.plotLine(edge.get(), 1, "black");
-    lp.plotLine(l.get(), 1, "red");    
-    lp.display();
-    
-    #endif
-
     //we intersected our polygone
     if(visited_edges.get_size() >0){
         auto p1_it = poly2cut->adj_points.find(visited_points[0]);
