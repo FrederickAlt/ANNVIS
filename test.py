@@ -2,6 +2,7 @@ import ctypes
 from ctypes import c_float, c_int32
 import numpy as np
 from neuralNet import Net
+from matplotlib import pyplot as plt
 
 net = Net(3,3)
 
@@ -33,4 +34,8 @@ def generateLines():
     my_library.populateLineArray(arr.ctypes.data_as(ctypes.POINTER(c_float)))
     return arr
 
-generateLines()
+arr = generateLines()
+
+for line in arr:
+    plt.plot(line[0,:], line[1,:])
+plt.show()

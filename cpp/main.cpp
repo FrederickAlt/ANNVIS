@@ -1,6 +1,3 @@
-// my_c_library.cpp
-#define DEBUG 1
-
 #include <iostream>
 #include <deque>
 #include "include/basic_math.h"
