@@ -175,7 +175,7 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
         });
 
         list<Point*>& new_adj_points = *(new list<Point*>());
-        iterate_circular(p1_it, p2_it, poly2cut->adj_points, [&](Point* p){
+        iterate_circular(p2_it, p1_it, poly2cut->adj_points, [&](Point* p){
             new_adj_points.push_back(p);
         });
 
@@ -192,7 +192,7 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
         });
 
         list<Line*>& new_edges = *(new list<Line*>());
-        iterate_circular(l1_it, l2_it, poly2cut->edges, [&](Line* l){
+        iterate_circular(l2_it, l1_it, poly2cut->edges, [&](Line* l){
             new_edges.push_back(l);
         });
 
