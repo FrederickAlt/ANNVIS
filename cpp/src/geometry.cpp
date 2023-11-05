@@ -163,38 +163,38 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
         auto p2_it = poly2cut->adj_points.find(visited_points[1]);
 
         #ifdef DEBUG
-        if(p1_it != poly2cut->adj_points.end()|| p2_it != poly2cut->adj_points.end())
+        if(p1_it == poly2cut->adj_points.end()|| p2_it == poly2cut->adj_points.end())
             throw std::runtime_error("visited_points not found in polygone");
         #endif
 
         polygones.emplace_back();
         Polygone* pnewPoly = &polygones.back();
 
-        for(auto it = p1_it; it != p2_it;it++)
-            pnewPoly->adj_points.push_back(*it);
-        pnewPoly->adj_points.push_back(*p2_it);
+        iterate_circular(p1_it, p2_it, poly2cut->adj_points, [&](Point* p){
+            pnewPoly->adj_points.push_back(p);
+        });
 
         list<Point*>& new_adj_points = *(new list<Point*>());
-        for(auto it = p2_it; it != p1_it;it++)
-            new_adj_points.push_back(*it);
-        new_adj_points.push_back(*p1_it);
+        iterate_circular(p1_it, p2_it, poly2cut->adj_points, [&](Point* p){
+            new_adj_points.push_back(p);
+        });
 
         auto l1_it = poly2cut->edges.find(visited_edges[0]);
         auto l2_it = poly2cut->edges.find(visited_edges[1]);
 
         #ifdef DEBUG
-        if(l1_it != poly2cut->edges.end()|| l2_it != poly2cut->edges.end())
+        if(l1_it == poly2cut->edges.end()|| l2_it == poly2cut->edges.end())
             throw std::runtime_error("visited_edges not found in polygone");
         #endif
 
-        for(auto it = l2_it; it != l1_it;it++)
-            pnewPoly->edges.push_back(*it);
-        pnewPoly->edges.push_back(*l1_it);
+        iterate_circular(l1_it, l2_it, poly2cut->edges, [&](Line* l){
+            pnewPoly->edges.push_back(l);
+        });
 
         list<Line*>& new_edges = *(new list<Line*>());
-        for(auto it = l1_it; it != l2_it;it++)
-            new_edges.push_back(*it);
-        new_edges.push_back(*l2_it);
+        iterate_circular(l1_it, l2_it, poly2cut->edges, [&](Line* l){
+            new_edges.push_back(l);
+        });
 
         pnewPoly->L = poly2cut->L;
 

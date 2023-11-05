@@ -12,6 +12,27 @@ class list : public std::list<T> {
 public:
     using std::list<T>::list;
 
+    #ifdef DEBUG
+    void push_back(const T& value) {
+        // If T is a pointer type, check if it's not null before insertion
+        if constexpr (std::is_pointer_v<T>) {
+            if (value) std::list<T>::push_back(value);
+            else throw std::invalid_argument("Cannot push null pointer to list.");
+        } else {
+            std::list<T>::push_back(value);
+        }
+    }
+    typename std::list<T>::iterator insert(typename std::list<T>::iterator pos, const T& value) {
+        if constexpr (std::is_pointer_v<T>) {
+            if (value) return std::list<T>::insert(pos, value);
+            else throw std::invalid_argument("Cannot push null pointer to list.");
+        } else {
+            return std::list<T>::insert(pos, value);
+        }
+        return pos; // This is already an iterator, so no conversion is necessary.
+    }
+    #endif
+
     bool contains(const T& value) const {
         return std::find(this->begin(), this->end(), value) != this->end();
     }
@@ -41,6 +62,19 @@ class deque : public std::deque<T> {
 public:
     using std::deque<T>::deque; 
 
+    #ifdef DEBUG
+    void push_back(const T& value) {
+        // If T is a pointer type, check if it's not null before insertion
+        if constexpr (std::is_pointer_v<T>) {
+            if (value) std::deque<T>::push_back(value);
+            else throw std::invalid_argument("Cannot push null pointer to list.");
+        } else {
+            std::deque<T>::push_back(value);
+        }
+    }
+    
+    #endif
+
     bool contains(const T& value) const {
         return std::find(this->begin(), this->end(), value) != this->end();
     }
@@ -65,6 +99,27 @@ public:
     }
 }
 };
+
+template<typename Container, typename Function>
+void iterate_circular(typename Container::iterator it_start, 
+                      typename Container::iterator it_end,                        
+                      Container& container,
+                      Function func) {
+    if (container.empty()) return;
+
+    auto it = it_start;
+    while (true) {
+        func(*it);
+        if (it == it_end) {
+            break; // Stop if we have reached the end iterator.
+        }
+        ++it;
+        if (it == container.end()) {
+            it = container.begin(); // Wrap around to the beginning.
+        }
+    }
+}
+
 
 template <typename T>
 int signum(T val) {return (T(0) < val) - (val < T(0));}

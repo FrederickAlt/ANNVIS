@@ -70,14 +70,15 @@ Polygone* find_starting_polygone(int i, Polygone* start)
     visited.clear();
     auto cur_poly = start;
 
-    float min = std::numeric_limits<float>::max();
-    float max = -std::numeric_limits<float>::max();
+    
     Point* pmin_point = nullptr;
     Point* pmax_point = nullptr;
     
     while(1){
+        float min = std::numeric_limits<float>::max();
+        float max = -std::numeric_limits<float>::max();
         
-        for (auto& p : cur_poly->adj_points)
+        for (auto p : cur_poly->adj_points)
         {
             float val = cur_poly->L.eval(p->v)[i];
             if (val < min)

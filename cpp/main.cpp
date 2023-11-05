@@ -37,7 +37,7 @@ void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
 }
 
 //find next polygone for the marching front algorithm
-Polygone* find_next_poly(auto curPoly, auto originPoint, int row){
+Polygone* find_next_poly(Polygone* curPoly, Point* originPoint, int row){
     for(auto p : originPoint->member_polygones)
         if(p != curPoly && evaluates_to_zero([row,curPoly](Vector &v){return curPoly->L.eval(v,row);},curPoly)){
             return p;                
@@ -48,11 +48,11 @@ Polygone* find_next_poly(auto curPoly, auto originPoint, int row){
 
 void marching_front(Point* originPoint, Polygone* start, int row){
 
-    static auto curPoly = start;
+    Polygone* curPoly = start;
 
-    while(1){        
-        static Line* curLine;
-        static affine_linear* lastAffine = nullptr;
+    while(curPoly!=nullptr){        
+        Line* curLine;
+        affine_linear* lastAffine = nullptr;
 
         //only if we actually have a new affine linear function we have to generate a new line
         if(lastAffine != &curPoly->L) {
@@ -65,10 +65,12 @@ void marching_front(Point* originPoint, Polygone* start, int row){
         if(cut1 != originPoint){
             //if we just start out, then we need to also progress on the other side
             if(cut2 != originPoint){
-                Polygone* nextPoly = find_next_poly(curPoly, cut2, row);
+                Polygone* nextPoly = find_next_poly(curPoly, cut2, row);                
                 marching_front(cut2, nextPoly,row);                             
             }
             curPoly = find_next_poly(curPoly, cut1, row);
+            if(nullptr == curPoly)
+                return;
             originPoint = cut1;
         }
     }
@@ -107,7 +109,7 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
             //find the first polygone where the affine linear function passes through 0  
             std::cout << "searching for starting polygone" << std::endl;          
             auto start = find_starting_polygone(h, &polygones[0]);
-            if (start != nullptr) {
+            if (start == nullptr) {
                 std::cout << "no starting polygone found for row "<< row << std::endl;
                 continue;
             }
