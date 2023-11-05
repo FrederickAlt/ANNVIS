@@ -198,9 +198,9 @@ Line* affine_linear::find_level_set(int i) const
     Vector& c = lines.back().b;
 
     v[0] = 1;
-    v[1] = W[i*W.cols()][0]/W[i*W.cols()][1];
+    v[1] = W[i][0]/W[i][1];
     c[0] = 0;
-    c[1] = -b[i]/W[i*W.cols()][1];
+    c[1] = -b[i]/W[i][1];
 
     return &lines.back();
 }

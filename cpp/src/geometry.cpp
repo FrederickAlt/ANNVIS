@@ -78,27 +78,27 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
 
     for(auto edge : poly2cut->edges)
     {
-        #ifdef DEBUG
-        //plot the lines of the polygone and the line we are cutting with
-        LinePlotter lp(600, 800, "cutting Poly");
+        // #ifdef DEBUG
+        // //plot the lines of the polygone and the line we are cutting with
+        // LinePlotter lp(600, 800, "cutting Poly");
         
-        lp.plotLine(*edge, 2, "black");
-        lp.plotLine(*l, 2, "red");
-        #endif
+        // lp.plotLine(*edge, 2, "black");
+        // lp.plotLine(*l, 2, "red");
+        // #endif
 
         auto [t_l,t_edge] = intersect_lines(*l, *edge);
         //no intersection
         if(std::isinf(t_l) || std::isnan(t_l)){
             #ifdef DEBUG
             std::cout << "Lines don't intersect because t_lt is invalid " << std::endl;
-            lp.display();
+            //lp.display();
             #endif            
             continue;
         }
 
 
         #ifdef DEBUG
-        lp.plotPoint(edge->eval(t_edge));
+        //lp.plotPoint(edge->eval(t_edge));
         std::cout << "Point is: (" << edge->eval(t_edge)[0] << "," << edge->eval(t_edge)[1] << ")" << std::endl;
         #endif
 
@@ -109,7 +109,7 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
             {
                 #ifdef DEBUG
                 std::cout << "Point: (" << edge->points[t_edge]->v[0] << "," << edge->points[t_edge]->v[1] << ") is not an adjacent point to the polygone or already visited_points" << std::endl;
-                lp.display();
+                //lp.display();
                 #endif
                 continue;
             }
@@ -126,7 +126,7 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
             {
                 #ifdef DEBUG
                 std::cout << "lines don't intersect because the intersection is out of the bounds of the polygone" << std::endl;
-                lp.display();
+                //lp.display();
                 #endif
                 continue;
             }
@@ -139,14 +139,14 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
             if(pupper_point->member_polygones.contains(poly2cut) && plower_point->member_polygones.contains(poly2cut)){
                 make_intersection_point(edge, l, t_edge, t_l, plower_point, pupper_point);
                 #ifdef DEBUG
-                lp.plotPoint(*edge->points[t_edge]);
-                lp.display();
+                // lp.plotPoint(*edge->points[t_edge]);
+                // lp.display();
                 #endif
             }
             else{
                 #ifdef DEBUG
                 std::cout << "lines don't intersect because the intersection is out of the bounds of the polygone" << std::endl;
-                lp.display();
+                //lp.display();
                 #endif
                 continue;
             }

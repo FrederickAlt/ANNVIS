@@ -97,7 +97,7 @@ Polygone* find_starting_polygone(int i, Polygone* start)
         
         auto chosen_point = (min > 0) ? pmin_point : pmax_point;
         #ifdef DEBUG
-        if(chosen_point != nullptr)
+        if(chosen_point == nullptr)
             throw std::runtime_error("chosen_point is invalid");
         #endif
 
