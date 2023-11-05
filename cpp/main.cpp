@@ -2,13 +2,14 @@
 #define DEBUG 1
 
 #include <iostream>
+#include <deque>
 #include "include/basic_math.h"
 #include "include/geometry.h"
 #include "include/utils.h"
 
-DynamicStack<Line> lines;
-DynamicStack<Point> points;
-DynamicStack<Polygone> polygones;
+deque<Line> lines;
+deque<Point> points;
+deque<Polygone> polygones;
 
 //This updates the affine linear functions after polygone creation is done
 void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
@@ -36,21 +37,21 @@ void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
 }
 
 //find next polygone for the marching front algorithm
-RelativePtr<Polygone> find_next_poly(auto curPoly, auto originPoint, int row){
+Polygone* find_next_poly(auto curPoly, auto originPoint, int row){
     for(auto p : originPoint->member_polygones)
         if(p != curPoly && evaluates_to_zero([row,curPoly](Vector &v){return curPoly->L.eval(v,row);},curPoly)){
             return p;                
         }
     
-    return RelativePtr<Polygone>();
+    return nullptr;
 }
 
-void marching_front(RelativePtr<Point> originPoint, RelativePtr<Polygone> start, int row){
+void marching_front(Point* originPoint, Polygone* start, int row){
 
     static auto curPoly = start;
 
     while(1){        
-        static RelativePtr<Line> curLine;
+        static Line* curLine;
         static affine_linear* lastAffine = nullptr;
 
         //only if we actually have a new affine linear function we have to generate a new line
@@ -64,7 +65,7 @@ void marching_front(RelativePtr<Point> originPoint, RelativePtr<Polygone> start,
         if(cut1 != originPoint){
             //if we just start out, then we need to also progress on the other side
             if(cut2 != originPoint){
-                RelativePtr<Polygone> nextPoly = find_next_poly(curPoly, cut2, row);
+                Polygone* nextPoly = find_next_poly(curPoly, cut2, row);
                 marching_front(cut2, nextPoly,row);                             
             }
             curPoly = find_next_poly(curPoly, cut1, row);
@@ -74,7 +75,7 @@ void marching_front(RelativePtr<Point> originPoint, RelativePtr<Polygone> start,
 }
 
 void marching_front(auto start, int row){
-    marching_front(RelativePtr<Point>(), start, row);
+    marching_front(nullptr, start, row);
 }
 
 extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buffers, float x_min, float x_max, float y_min, float y_max) {
@@ -105,8 +106,8 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
 
             //find the first polygone where the affine linear function passes through 0  
             std::cout << "searching for starting polygone" << std::endl;          
-            auto start = find_starting_polygone(h, RelativePtr<Polygone>(polygones,0));
-            if (!start.isValid()) {
+            auto start = find_starting_polygone(h, &polygones[0]);
+            if (start != nullptr) {
                 std::cout << "no starting polygone found for row "<< row << std::endl;
                 continue;
             }
@@ -118,12 +119,12 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
             update_affine_linears(shapes[h*2][0], Matrix(shapes[(h+1)*2][0],shapes[(h+1)*2][1],buffers[(h+1)*2]), Vector(shapes[(h+1)*2 + 1][0],buffers[(h+1)*2+1]));
 
         std::cout << "finished layer " << h+1 << std::endl;
-        std::cout << "number of polygones: " << polygones.get_size() << std::endl;
-        std::cout << "number of lines: " << lines.get_size() << std::endl;
-        std::cout << "number of points: " << points.get_size() << std::endl;
+        std::cout << "number of polygones: " << polygones.size() << std::endl;
+        std::cout << "number of lines: " << lines.size() << std::endl;
+        std::cout << "number of points: " << points.size() << std::endl;
     }
 
-    return lines.get_size();
+    return lines.size();
     #if DEBUG
     }
     catch(std::exception& e){
@@ -137,7 +138,7 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
 }
 
 extern "C" void populateLineArray(float* buffer){
-    for (std::size_t i = 0; i < lines.get_size(); ++i) {
+    for (std::size_t i = 0; i < lines.size(); ++i) {
         float x0,y0,x1,y1;
         Line line = lines[i];
 

@@ -61,7 +61,7 @@ class affine_linear{
     affine_linear(Matrix&& W, Vector&& b);
     Vector operator*(const Vector& other) const;
     affine_linear operator+(const Vector& other);
-    RelativePtr<Line> find_level_set(int i) const;
+    Line* find_level_set(int i) const;
     float eval(const Vector& v, int row) const;
     Vector eval(const Vector& v) const;
 };

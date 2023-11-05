@@ -6,7 +6,7 @@
 #include "geometry.h"
 #include <sstream>
 
-extern DynamicArray<Line> lines;
+extern deque<Line> lines;
 
 Matrix::Matrix() : _data(nullptr), _rows(0), _cols(0) {}
 
@@ -191,7 +191,7 @@ affine_linear affine_linear::operator+(const Vector &other)
 }
 
 // find the level sets of the components of the affine linear function f(x) = Wx + b
-RelativePtr<Line> affine_linear::find_level_set(int i) const
+Line* affine_linear::find_level_set(int i) const
 {
     lines.emplace_back();
     Vector& v = lines.back().v;
@@ -202,7 +202,7 @@ RelativePtr<Line> affine_linear::find_level_set(int i) const
     c[0] = 0;
     c[1] = -b[i]/W[i*W.cols()][1];
 
-    return RelativePtr(lines, lines.get_size()-1);
+    return &lines.back();
 }
 
 affine_linear::affine_linear(Matrix &&W, Vector &&b) : W(std::move(W)), b(std::move(b))

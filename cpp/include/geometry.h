@@ -11,16 +11,16 @@ struct Point;
 struct Polygone;
 
 struct Polygone {
-    DynamicArray<RelativePtr<Line>> edges;
-    DynamicArray<RelativePtr<Point>> adj_points;
+    list<Line*> edges;
+    list<Point*> adj_points;
     affine_linear L;
-    Polygone(affine_linear L, DynamicArray<RelativePtr<Line>> lines, DynamicArray<RelativePtr<Point>> points) : edges(std::move(lines)), adj_points(std::move(points)), L(std::move(L)) {}
+    Polygone(affine_linear L, list<Line*> lines, list<Point*> points) : edges(std::move(lines)), adj_points(std::move(points)), L(std::move(L)) {}
     Polygone() : edges(), adj_points() {};
 };
 
 struct Point {
     Vector v;
-    DynamicArray<RelativePtr<Polygone>> member_polygones;
+    deque<Polygone*> member_polygones;
     
     Point(Vector v) : v(std::move(v)), member_polygones() {};
     Point() : v(2), member_polygones() {};
@@ -28,13 +28,13 @@ struct Point {
 
 struct Line{
     Vector v,b;
-    std::map <float, RelativePtr<Point>> points;
+    std::map <float, Point*> points;
 
     Vector eval(float t);
-    Line(Vector b,Vector v, std::map<float, RelativePtr<Point>>  p) : v(std::move(v)), b(std::move(b)), points(std::move(p)) {};
+    Line(Vector b,Vector v, std::map<float, Point*>  p) : v(std::move(v)), b(std::move(b)), points(std::move(p)) {};
     Line() : v(2), b(2) {};
 };
 
-std::pair<RelativePtr<Point>,RelativePtr<Point>> cut_polygone(RelativePtr<Polygone>p, RelativePtr<Line>l);
+std::pair<Point*,Point*> cut_polygone(Polygone*p, Line*l);
 
 #endif
