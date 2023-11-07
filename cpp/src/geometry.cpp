@@ -4,6 +4,7 @@
 #include <algorithm>
 #ifdef DEBUG
 #include "plotter.h"
+LinePlotter lp(600, 800);
 #endif
 
 extern deque<Polygone> polygones;
@@ -51,13 +52,33 @@ void make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Point*
     auto neighbor_polygones = set_intersection(pupper_point->member_polygones, plower_point->member_polygones);
     //add the point to the polygones
     for(auto poly : neighbor_polygones){
-        auto it = poly->adj_points.find(pupper_point);
-        if(*(++it) == plower_point)
+        auto found_it = poly->adj_points.find(pupper_point);         
+        if(found_it == poly->adj_points.end())
+            throw std::runtime_error("pupper_point not found in polygone");
+
+        auto it = found_it;
+        // does the next point follow?        
+        if(++it == poly->adj_points.end())
+            it = poly->adj_points.begin();
+        if(*it == plower_point)
+            //yes it does
             poly->adj_points.insert(it, p);
         else{
-            it--;
-            poly->adj_points.insert(it, p);
+            //no it doesn't
+            poly->adj_points.insert(found_it, p);
+            // #ifdef DEBUG
+            
+            // if(found_it == poly->adj_points.begin())
+            //     it = poly->adj_points.end();
+            // else{
+            //     it = found_it;
+            //     it--;
+            // }
+            // if (*it != plower_point)
+            //     throw std::runtime_error("plower_point not found in polygone");            
+            // #endif
         }
+            
     }
 
     //add the point to the lines
@@ -68,79 +89,112 @@ void make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Point*
     p->member_polygones+=neighbor_polygones;
 }
 
+#ifdef DEBUG
+void validityCheck(){
+    for(auto& poly : polygones){
+        for(auto& point : poly.adj_points){
+            if(!point->member_polygones.contains(&poly))
+                throw std::runtime_error("validitycheck failed: point belongs to polygone but polygone doesn't belong to point");
+        }
+    }
+    for(auto& point : points){
+        for(auto& poly : point.member_polygones){
+            if(!poly->adj_points.contains(&point))
+                throw std::runtime_error("validitycheck failed: polygone belongs to point but point doesn't belong to polygone");
+        }
+    }
+    for(auto& line : lines){
+        //make sure that no points that are not neighbors have the same polygone
+        Point *prev=nullptr, *prev2=nullptr, *cur=nullptr;
+        for(auto& pair : line.points){
+            prev2 = prev;
+            prev = cur;
+            cur = pair.second;
+        }
+        if(prev2 != nullptr){
+            if(prev2->member_polygones.contains_or(cur->member_polygones)){
+                auto candidates = set_intersection(prev2->member_polygones, cur->member_polygones);
+                if(!prev->member_polygones.contains_and(candidates))
+                    throw std::runtime_error("validitycheck failed: line has a point that is not a neighbor but has the same polygone");
+            }
+                
+        }
+    }
+}
+#endif
+
 std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
 {
     static deque<Point*> visited_points;
     static deque<Line*> visited_edges;
 
+    #ifdef DEBUG
+    static deque<Point*> neighbor_points;
+    neighbor_points.clear();
+    validityCheck();
+    #endif
+
     visited_points.clear();    
     visited_edges.clear();
 
+    
     for(auto edge : poly2cut->edges)
-    {
-        // #ifdef DEBUG
-        // //plot the lines of the polygone and the line we are cutting with
-        // LinePlotter lp(600, 800, "cutting Poly");
-        
-        // lp.plotLine(*edge, 2, "black");
-        // lp.plotLine(*l, 2, "red");
-        // #endif
+    {       
 
         auto [t_l,t_edge] = intersect_lines(*l, *edge);
         //no intersection
         if(std::isinf(t_l) || std::isnan(t_l)){
             #ifdef DEBUG
             std::cout << "Lines don't intersect because t_lt is invalid " << std::endl;
-            //lp.display();
             #endif            
             continue;
         }
 
-
-        #ifdef DEBUG
-        //lp.plotPoint(edge->eval(t_edge));
-        std::cout << "Point is: (" << edge->eval(t_edge)[0] << "," << edge->eval(t_edge)[1] << ")" << std::endl;
-        #endif
-
         //does the point already exist?
         if(edge->points.count(t_edge)){
             //the point is not an adjacent point to the polygone or already visited_points
-            if(!edge->points[t_edge]->member_polygones.contains(poly2cut) || visited_points.contains(edge->points[t_edge]))
-            {
-                #ifdef DEBUG
-                std::cout << "Point: (" << edge->points[t_edge]->v[0] << "," << edge->points[t_edge]->v[1] << ") is not an adjacent point to the polygone or already visited_points" << std::endl;
-                //lp.display();
-                #endif
+            if(!edge->points[t_edge]->member_polygones.contains(poly2cut) || visited_points.contains(edge->points[t_edge]))                            
                 continue;
-            }
+            
             //add the point to the line
             l->points[t_l] = edge->points[t_edge];
         }
         else{
             //check if the intersection is in the bounds of the polygone
-            auto upper_it = edge->points.upper_bound(t_edge);
-            auto lower_it = edge->points.lower_bound(t_edge);
-
+            auto upper_it = edge->points.lower_bound(t_edge);
+            
             //out of the confines of the polygone
-            if (upper_it == edge->points.end() || lower_it == edge->points.end())
+            if (upper_it == edge->points.end() || (upper_it == edge->points.begin() && upper_it->first != t_edge))            
             {
                 #ifdef DEBUG
                 std::cout << "lines don't intersect because the intersection is out of the bounds of the polygone" << std::endl;
-                //lp.display();
                 #endif
                 continue;
             }
+            
+            auto lower_it = upper_it;
+            lower_it--;
 
             //get the beneighbooring points
             auto [upper, pupper_point] = *upper_it;
             auto [lower, plower_point] = *lower_it;
+            std::cout << "upper: " << upper << " middle " << t_edge << " lower: " << lower << std::endl;
 
             //is the intersection within the confines of the polygone?
             if(pupper_point->member_polygones.contains(poly2cut) && plower_point->member_polygones.contains(poly2cut)){
+                
                 make_intersection_point(edge, l, t_edge, t_l, plower_point, pupper_point);
                 #ifdef DEBUG
-                // lp.plotPoint(*edge->points[t_edge]);
-                // lp.display();
+                neighbor_points.push_back(plower_point);
+                neighbor_points.push_back(pupper_point);
+
+                if(!set_intersection(pupper_point->member_polygones, plower_point->member_polygones).contains(poly2cut))
+                    throw std::runtime_error("poly2cut not in intersection of pupper_point and plower_point");
+
+                if(!poly2cut->adj_points.contains(l->points[t_l]))
+                    throw std::runtime_error("point l->points[t_l]) was not inserted into polygone");
+                if(!poly2cut->adj_points.contains(edge->points[t_edge]))
+                    throw std::runtime_error("point edge->points[t_edge]) was not inserted into polygone");
                 #endif
             }
             else{
@@ -151,14 +205,39 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
                 continue;
             }
         }
+        
         visited_points.push_back_unique(edge->points[t_edge]);
-        visited_edges.push_back_unique(edge);
+        visited_edges.push_back_unique(edge);        
         
         if (visited_points.size() == 2)
                 break;
     }
+
+    #ifdef DEBUG    
+    lp.plotLine(*l, "blue");
+    for(auto edge : poly2cut->edges){
+        if(edge == visited_edges[0] or edge == visited_edges[1])            
+            lp.plotLine(*edge, "red");
+        else
+            lp.plotLine(*edge, "black");
+    }
+    for(auto point : poly2cut->adj_points)
+    {
+        if(point == visited_points[0] or point == visited_points[1])
+            lp.plotPoint(*point, "red");
+        else if(neighbor_points.contains(point))
+            lp.plotPoint(*point, "green");
+        else
+            lp.plotPoint(*point, "black");        
+    }
+    lp.display();
+    #endif
+
     //we intersected our polygone
     if(visited_edges.size() >0){
+        #ifdef DEBUG
+        validityCheck();
+        #endif
         auto p1_it = poly2cut->adj_points.find(visited_points[0]);
         auto p2_it = poly2cut->adj_points.find(visited_points[1]);
 
@@ -167,16 +246,23 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
             throw std::runtime_error("visited_points not found in polygone");
         #endif
 
+        //remove the polygone from the points
+        for(auto it = poly2cut->adj_points.begin(); it != poly2cut->adj_points.end(); it++){
+            (*it)->member_polygones.remove(poly2cut);
+        }
+        
         polygones.emplace_back();
         Polygone* pnewPoly = &polygones.back();
 
         iterate_circular(p1_it, p2_it, poly2cut->adj_points, [&](Point* p){
             pnewPoly->adj_points.push_back(p);
-        });
+            p->member_polygones.push_back(pnewPoly);
+        });        
 
         list<Point*>& new_adj_points = *(new list<Point*>());
         iterate_circular(p2_it, p1_it, poly2cut->adj_points, [&](Point* p){
             new_adj_points.push_back(p);
+            p->member_polygones.push_back(poly2cut);
         });
 
         auto l1_it = poly2cut->edges.find(visited_edges[0]);
@@ -187,19 +273,55 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
             throw std::runtime_error("visited_edges not found in polygone");
         #endif
 
+        auto it = l1_it;
+        bool reverse = false;
+        while(it != l2_it){
+            it++;
+            if(it == poly2cut->edges.end())
+            {
+                reverse = true;
+                break;
+            }
+        }
+
+        if (reverse)
+            std::swap(l1_it, l2_it);
+
         iterate_circular(l1_it, l2_it, poly2cut->edges, [&](Line* l){
             pnewPoly->edges.push_back(l);
         });
+        pnewPoly->edges.push_back(l);
 
         list<Line*>& new_edges = *(new list<Line*>());
+        new_edges.push_back(l);
         iterate_circular(l2_it, l1_it, poly2cut->edges, [&](Line* l){
             new_edges.push_back(l);
         });
 
         pnewPoly->L = poly2cut->L;
 
+    
         //replace the old polygone
         new (poly2cut) Polygone(poly2cut->L, std::move(new_edges), std::move(new_adj_points));
+
+        #ifdef DEBUG        
+        for(auto it = poly2cut->edges.begin(); it != poly2cut->edges.end(); it++){
+            lp.plotLine(**it, "black");
+        }        
+        for(auto it = poly2cut->adj_points.begin(); it != poly2cut->adj_points.end(); it++){
+            lp.plotPoint(**it, "black");
+        }
+        lp.display();
+
+        for(auto it = pnewPoly->edges.begin(); it != pnewPoly->edges.end(); it++){
+            lp.plotLine(**it, "black");
+        }        
+        for(auto it = pnewPoly->adj_points.begin(); it != pnewPoly->adj_points.end(); it++){
+            lp.plotPoint(**it, "black");
+        }
+        lp.display();
+        validityCheck();
+        #endif        
    }
 
    return std::pair<Point*,Point*>(visited_points[0],visited_points[1]);

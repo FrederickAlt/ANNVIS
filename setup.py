@@ -26,7 +26,7 @@ if DEBUG_MODE:
     macros.append(('DEBUG', 1))  # Define DEBUG in debug mode
     flags.append('-g')  # Append debug symbols
     flags.append('-O0')  # Disable optimizations
-    libraries = ['sfml-graphics', 'sfml-window', 'sfml-system']
+    libraries = ['X11']
 else:
     flags.append('-Ofast')  # Optimize code in non-debug mode
 

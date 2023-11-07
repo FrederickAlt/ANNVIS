@@ -56,10 +56,7 @@ void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float 
 
     for(auto& point : points)
         point.member_polygones.push_back(&polygones[0]);
-
-    for(int i=0; i < 4; i++)
-        p.adj_points.push_back(&points[i]);
-
+        
     polygones.push_back(std::move(p));
 }
 

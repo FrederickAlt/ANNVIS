@@ -79,6 +79,22 @@ public:
         return std::find(this->begin(), this->end(), value) != this->end();
     }
 
+    bool contains_or(const deque<T>& other) const {
+        return std::find_first_of(this->begin(), this->end(), other.begin(), other.end()) != this->end();
+    }
+
+    bool contains_and(const deque<T>& other) const {
+        for (const T& item : other) {
+            if (std::find(this->begin(), this->end(), item) == this->end()) {
+                // If an item from 'other' is not found, return false
+                return false;
+            }
+        }
+        // If all items are found, return true
+        return true;
+    }
+
+
     deque& operator+=(const deque& other) {
         this->insert(this->end(), other.begin(), other.end());
         return *this;
@@ -94,10 +110,15 @@ public:
     }
 
     void push_back_unique(const T& value) {
-    if (std::find(this->begin(), this->end(), value) == this->end()) {
-        this->push_back(value);
+        if (std::find(this->begin(), this->end(), value) == this->end()) {
+            this->push_back(value);
+        }
     }
-}
+
+    void remove(const T& value) {
+        this->erase(std::remove(this->begin(), this->end(), value), this->end());
+    }
+
 };
 
 template<typename Container, typename Function>
@@ -112,9 +133,8 @@ void iterate_circular(typename Container::iterator it_start,
         func(*it);
         if (it == it_end) {
             break; // Stop if we have reached the end iterator.
-        }
-        ++it;
-        if (it == container.end()) {
+        }        
+        if (++it == container.end()) {
             it = container.begin(); // Wrap around to the beginning.
         }
     }
@@ -159,13 +179,14 @@ template<typename T>
 deque<T> set_intersection(const deque<T>& deque1, const deque<T>& deque2) {
     deque<T> result;
 
-    std::set_intersection(deque1.begin(), deque1.end(),
-                          deque2.begin(), deque2.end(),
-                          std::back_inserter(result));
+    for (const auto& elem : deque1) {
+        if (std::find(deque2.begin(), deque2.end(), elem) != deque2.end()) {
+            result.push_back(elem);
+        }
+    }
 
     return result;
 }
-
 
 template <typename T>
 std::unordered_set<T>& operator+=(std::unordered_set<T>& set1, const std::unordered_set<T>& set2) {

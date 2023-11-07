@@ -3,6 +3,9 @@
 #include "include/basic_math.h"
 #include "include/geometry.h"
 #include "include/utils.h"
+#ifdef DEBUG
+#include "plotter.h"
+#endif
 
 deque<Line> lines;
 deque<Point> points;
@@ -137,6 +140,16 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
 }
 
 extern "C" void populateLineArray(float* buffer){
+    #ifdef DEBUG
+    LinePlotter lp(1000,1000);
+    for(auto line : lines){
+        lp.plotLine(line,"black");
+    }
+    for(auto point : points){
+        lp.plotPoint(point,"black");
+    }
+    lp.display();
+    #endif
     for (std::size_t i = 0; i < lines.size(); ++i) {
         float x0,y0,x1,y1;
         Line line = lines[i];

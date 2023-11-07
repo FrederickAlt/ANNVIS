@@ -3,105 +3,257 @@
 #include <unordered_map>
 #include "geometry.h"
 
-LinePlotter::LinePlotter(unsigned int width, unsigned int height, const std::string& title)
-    : window(sf::VideoMode(width, height), title) {   
+void LinePlotter::updateTransform()
+{
+    float x_min = std::numeric_limits<float>::max();
+    float x_max = std::numeric_limits<float>::min();
+    float y_min = std::numeric_limits<float>::max();
+    float y_max = std::numeric_limits<float>::min();
 
-    sf::View view(sf::Vector2f(0.f, 0.f), sf::Vector2f(12.f, 12.f));
-    view.setCenter(0.f, 0.f); // Center at (0, 0)    
-    window.setView(view);
-     
-}
-
-sf::Color LinePlotter::getColorFromString(const std::string& color) {
-    static const std::unordered_map<std::string, sf::Color> colorMap = {
-        {"black", sf::Color::Black},
-        {"green", sf::Color::Green},
-        {"red", sf::Color::Red},
-        {"blue", sf::Color::Blue}
-        // Add more colors as needed
-    };
-
-    auto it = colorMap.find(color);
-    if (it != colorMap.end()) {
-        return it->second;
-    } else {
-        return sf::Color::White; // Default color if not found
-    }
-}
-
-void LinePlotter::plotLine(const Line& line, float t, const std::string& color) {
-    const auto& v = line.v;
-    const auto& b = line.b;
-    
-    sf::RectangleShape shape(sf::Vector2f(std::sqrt(v[0] * v[0] + v[1] * v[1]) * t, .3));    
-    shape.setPosition(b[0], b[1]);
-    shape.setRotation(std::atan2(v[1], v[0]) * 180 / M_PI); // Rotation based on the vector v
-    shape.setFillColor(getColorFromString(color)); // Set the line color
-
-    lines.push_back(shape);
-}
-
-void LinePlotter::plotPoint(const Point& point) {
-    const auto& v = point.v;
-
-    sf::CircleShape shape(1);
-    shape.setPosition(v[0] - 1, v[1] - 1); // Center the point
-    shape.setFillColor(getColorFromString("black"));
-
-    points.push_back(shape);
-}
-
-
-void LinePlotter::display() {
-    // First, find the bounds of all lines
-    float minX = std::numeric_limits<float>::max();
-    float maxX = std::numeric_limits<float>::lowest();
-    float minY = minX;
-    float maxY = maxX;
-
-    for (const auto& shape : lines) {
-        auto bounds = shape.getGlobalBounds();
-        minX = std::min(minX, bounds.left);
-        maxX = std::max(maxX, bounds.left + bounds.width);
-        minY = std::min(minY, bounds.top);
-        maxY = std::max(maxY, bounds.top + bounds.height);
+    if(finLines.empty() && points.empty()){
+        trans = {{1,1},{0,0}};
+        return;
     }
 
-    // Now, set the view to encompass all our lines
-    sf::View view;
-    view.setCenter((minX + maxX) / 2, (minY + maxY) / 2);
-    view.setSize(maxX - minX, maxY - minY);
-
-    // Apply a margin if desired
-    float margin = 50.f; // This is an arbitrary margin value
-    view.setSize(view.getSize().x + margin, view.getSize().y + margin);
-    view.setSize(view.getSize().x, -view.getSize().y);
-
-    // Set the view to the window before drawing
-    window.setView(view);
-
-    // Clear the window with white color
-    window.clear(sf::Color::White);
-
-    // Draw all lines
-    for (auto& shape : lines) {
-        window.draw(shape);
+    for(auto finLine : finLines) {
+        x_min = std::min(x_min, std::min(finLine.x1, finLine.x2));
+        x_max = std::max(x_max, std::max(finLine.x1, finLine.x2));
+        y_min = std::min(y_min, std::min(finLine.y1, finLine.y2));
+        y_max = std::max(y_max, std::max(finLine.y1, finLine.y2));
     }
 
-    // Draw all points
-    for (const auto& point : points) {
-        window.draw(point);
+    for(auto point : points){
+        x_min = std::min(x_min, point.p.first);
+        x_max = std::max(x_max, point.p.first);
+        y_min = std::min(y_min, point.p.second);
+        y_max = std::max(y_max, point.p.second);
     }
 
-    // Display everything we have drawn
-    window.display();
+    if (x_max == x_min) {
+        x_max += .5;
+        x_min -= .5;
+    }
 
-    // Handle window events
-    while (window.isOpen()) {
-        sf::Event event;
-        while (window.pollEvent(event)) {
-            if (event.type == sf::Event::Closed)
-                window.close();
+    if (y_max == y_min) {
+        y_max += .5;
+        y_min -= .5;
+    }
+
+    float newWidth = width * .9;
+    float newHeight = height * .9;
+
+    trans.scale.first = newWidth / (x_max - x_min);
+    trans.scale.second = newHeight / (y_max - y_min);
+
+    trans.translate.first = -x_min * trans.scale.first + width * .05;
+    trans.translate.second = -y_min * trans.scale.second + height * .05;
+}
+
+LinePlotter::LinePlotter(unsigned int width, unsigned int height)
+{
+
+    disp = XOpenDisplay(nullptr);
+    if (disp == nullptr) {
+        std::cerr << "Cannot open display" << std::endl;
+        return;
+    }
+
+    screen = DefaultScreen(disp);
+
+    this-> width = width;
+    this-> height = height;
+
+    window = XCreateSimpleWindow(disp, RootWindow(disp, screen),
+                                 10, 10, width + 20, height+ 20, 1, 0x000000, 0xfffffff);
+
+    gc = XCreateGC(disp, window, 0, NULL);
+}
+
+LinePlotter::~LinePlotter() {
+    XFreeGC(disp, gc);
+    XDestroyWindow(disp, window);
+    XCloseDisplay(disp);
+}
+
+unsigned long get_color(const std::string& color) {
+    if(color == "red")
+        return 0xff0000;
+    else if(color == "green")
+        return 0x00ff00;
+    else if(color == "blue")
+        return 0x0000ff;
+    else
+        return 0x000000;
+}
+
+void LinePlotter::plotLine(const Line& line, const std::string& color) {
+    unsigned long col = get_color(color);
+
+    lines.push_back({{line.b[0],line.b[1]}, {line.v[0],line.v[1]},col});
+}
+
+void LinePlotter::plotLine(std::pair<float,float> X, std::pair<float,float> Y, const std::string &color)
+{
+    unsigned long col = get_color(color);
+    finLines.push_back({X.first, X.second, Y.first, Y.second, col});
+}
+
+void LinePlotter::plotPoint(const Point &point, const std::string& color)
+{
+    unsigned long col = get_color(color);
+    points.push_back({{point.v[0],point.v[1]},col});
+}
+
+//uses the transform to update the coordinates of all lines
+void LinePlotter::transformMembers(){
+
+    for(auto& line : finLines){
+        trans.transformLine(line);
+        if(line.x1 > width || line.x1 < 0 || line.x2 > width || line.x2 < 0 || line.y1 > height || line.y1 < 0 || line.y2 > height || line.y2 < 0){
+            throw std::runtime_error("Line is outside of window");
         }
     }
+
+    for(auto& point : points){
+        trans.transformPoint(point);
+        if(point.p.first > width || point.p.first < 0 || point.p.second > height || point.p.second < 0){
+            throw std::runtime_error("Point is outside of window");
+        }
+    }
+
+    //convert infinite lines to finite lines. This is done by transforming the line and finding intersections
+    //with the window
+    for(auto& line : lines){
+        trans.transformLine(line);
+        
+        float t_x_min = 0;
+        float t_x_max = 0;
+        float t_y_min = 0;
+        float t_y_max = 0;
+
+        if(line.v.first != 0){
+            t_x_min = -line.b.first / line.v.first;
+            t_x_max = (width - line.b.first) / line.v.first;
+        }
+        else{
+            t_x_min = -std::numeric_limits<float>::max();
+            t_x_max = std::numeric_limits<float>::max();
+        }
+
+        if(line.v.second != 0){
+            t_y_min = -line.b.second / line.v.second;
+            t_y_max = (height - line.b.second) / line.v.second;
+        }
+        else{
+            t_y_min = -std::numeric_limits<float>::max();
+            t_y_max = std::numeric_limits<float>::max();
+        }
+
+        float t_min = std::max(t_x_min, t_y_min);
+        float t_max = std::min(t_x_max, t_y_max);
+
+        finiteLine finLine;
+        finLine.x1 = line.b.first + t_min * line.v.first;
+        finLine.y1 = line.b.second + t_min * line.v.second;
+        finLine.x2 = line.b.first + t_max * line.v.first;
+        finLine.y2 = line.b.second + t_max * line.v.second;
+        finLine.col = line.col;
+
+        finLines.push_back(finLine);
+    }
+}
+
+void LinePlotter::display() {
+    Atom wmDeleteWindow = XInternAtom(disp, "WM_DELETE_WINDOW", False);
+    XSetWMProtocols(disp, window, &wmDeleteWindow, 1);
+    XSelectInput(disp, window, ExposureMask | KeyPressMask | StructureNotifyMask);
+    XMapWindow(disp, window);
+    XFlush(disp);
+
+    bool done = false;
+    while (!done) {
+        XEvent event;
+        XNextEvent(disp, &event);
+
+        switch (event.type) {
+            case Expose:
+                if (event.xexpose.count == 0) {
+                    redraw();  // Call to a function that handles the redrawing
+                }
+                break;
+            case ClientMessage:
+                if ((unsigned long)event.xclient.data.l[0] == wmDeleteWindow) {
+                    done = true;
+                }
+                break;
+        }
+    }
+    points.clear();
+    finLines.clear();
+    lines.clear();
+
+    XUnmapWindow(disp, window);
+}
+
+void LinePlotter::drawText(int x, int y, const std::string &text) {
+    
+    XDrawString(disp, window, gc, x, y, text.c_str(), text.length());
+}
+
+void LinePlotter::redraw() {
+    XSetForeground(disp, gc, 0xffffff);
+    XFillRectangle(disp, window, gc, 0, 0, width, height);
+    updateTransform();
+    transformMembers();
+
+    int i = 0;
+
+    for (auto& line : finLines) {
+        XSetForeground(disp, gc, line.col);
+        XDrawLine(disp, window, gc, line.x1, line.y1, line.x2, line.y2);
+        int text_x = (line.x1 + line.x2) / 2 + 10; // midpoint of the line
+        int text_y = (line.y1 + line.y2) / 2;
+
+        std::string numberStr = std::to_string(++i);
+
+        drawText(text_x, text_y, numberStr);
+    }
+    i=0;
+
+    for (coloredPoint& point : points) {
+        XSetForeground(disp, gc, point.col);
+        // Calculate the top-left corner of the bounding box for the circle
+        int topLeftX = point.p.first - (20 / 2);
+        int topLeftY = point.p.second - (20 / 2);
+
+        std::string numberStr = std::to_string(++i);
+
+        // Draw a filled circle (arc)
+        XFillArc(disp, window, gc, topLeftX, topLeftY, 20, 20, 0, 360 * 64);
+        drawText(topLeftX - 10, topLeftY, numberStr);
+    }
+    
+
+    XFlush(disp);
+}
+
+
+void transform::transformLine(finiteLine &line)
+{
+    line.x1 = line.x1 * scale.first + translate.first;
+    line.y1 = line.y1 * scale.second + translate.second;
+}
+
+void transform::transformLine(infiniteLine &line)
+{
+    line.b.first = line.b.first * scale.first + translate.first;
+    line.b.second = line.b.second * scale.second + translate.second;
+    line.v.first *= scale.first;
+    line.v.second *= scale.second;
+}
+
+void transform::transformPoint(coloredPoint &point)
+{  
+    point.p.first = point.p.first * scale.first + translate.first;
+    point.p.second = point.p.second * scale.second + translate.second;
 }

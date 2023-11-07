@@ -225,7 +225,7 @@ float affine_linear::eval(const Vector& v, int row) const
     float sum = 0;
     for(uint i = 0; i < v.rows(); i++)
     {
-        sum += W[row*W.cols() + i][0] * v[i];
+        sum += W[row][i] * v[i];
     }
     return sum + b[row];
 }
