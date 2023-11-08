@@ -17,10 +17,7 @@ Vector Line::eval(float t)
 }
 
 std::pair<float,float> intersect_lines(Line& l1, Line& l2)
-{
-    if (&l1 == &l2)
-        return std::pair<float,float>(std::nan("1"),std::nan("1"));
-
+{    
     Vector& v1 = l1.v;
     Vector& v2 = l2.v;
     Vector& b1 = l1.b;
@@ -29,6 +26,10 @@ std::pair<float,float> intersect_lines(Line& l1, Line& l2)
     Vector b = b2 - b1;
 
     float d = v1[0]*v2[1] - v1[1]*v2[0];
+
+    if(d == 0)
+        return std::pair<float,float>(std::numeric_limits<float>::infinity(),std::numeric_limits<float>::infinity());
+
     float t1 = (v2[1] * b[0] - v2[0] * b[1]) / d;
     float t2;
     if (std::abs(v2[0]) > std::numeric_limits<float>::epsilon()) {
@@ -42,12 +43,77 @@ std::pair<float,float> intersect_lines(Line& l1, Line& l2)
     return std::pair<float,float>(t1,t2);
 }
 
+bool approximatelyEqual(float a, float b, float epsilon = 0.0001f) {
+    return std::abs(a - b) <= epsilon;
+}
+
+bool pointOnLine(const Point& point, const Line& line) {
+    const Vector& v = line.v;
+    const Vector& b = line.b;
+    const Vector& p = point.v;
+
+    if (v[0] == 0) {
+        return approximatelyEqual(p[0], b[0]);
+    } else if (v[1] == 0) {
+        return approximatelyEqual(p[1], b[1]);
+    } else {
+        float t1 = (p[0] - b[0]) / v[0];
+        float t2 = (p[1] - b[1]) / v[1];
+        return approximatelyEqual(t1, t2);
+    }
+}
+
+#ifdef DEBUG
+void validityCheck(){
+    for(auto& poly : polygones){
+        for(auto& point : poly.adj_points){
+            if(!point->member_polygones.contains(&poly))
+                throw std::runtime_error("validitycheck failed: point belongs to polygone but polygone doesn't belong to point");
+        }
+    }
+    for(auto& point : points){
+        for(auto& poly : point.member_polygones){
+            if(!poly->adj_points.contains(&point))
+                throw std::runtime_error("validitycheck failed: polygone belongs to point but point doesn't belong to polygone");
+        }
+    }
+    for(auto& line : lines){
+        //make sure that no points that are not neighbors have the same polygone
+        Point *prev=nullptr, *prev2=nullptr, *cur=nullptr;
+        for(auto& pair : line.points){
+            prev2 = prev;
+            prev = cur;
+            cur = pair.second;
+        }
+        if(prev2 != nullptr){
+            if(prev2->member_polygones.contains_or(cur->member_polygones)){
+                auto candidates = set_intersection(prev2->member_polygones, cur->member_polygones);
+                if(!prev->member_polygones.contains_and(candidates))
+                    throw std::runtime_error("validitycheck failed: line has a point that is not a neighbor but has the same polygone");
+            }
+                
+        }
+
+        //make sure all points that belong to the line actually lie on it
+        for(auto& pair : line.points){
+            const Point& point = *pair.second;
+            if(!pointOnLine(point, line))
+                throw std::runtime_error("validitycheck failed: point belongs to line but doesn't lie on it");
+        }
+    }
+}
+#endif
+
 void make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Point* plower_point, Point* pupper_point){
     
     //generate new Point
     points.emplace_back();
     auto p = &points.back();
     p->v = l->eval(t_l);
+    #ifdef DEBUG
+    if(!pointOnLine(*p, *edge))
+        throw std::runtime_error("evaluated point is not on line edge");
+    #endif
     //find the neighbored polygones
     auto neighbor_polygones = set_intersection(pupper_point->member_polygones, plower_point->member_polygones);
     //add the point to the polygones
@@ -89,41 +155,7 @@ void make_intersection_point(Line* edge, Line* l,float t_edge, float t_l, Point*
     p->member_polygones+=neighbor_polygones;
 }
 
-#ifdef DEBUG
-void validityCheck(){
-    for(auto& poly : polygones){
-        for(auto& point : poly.adj_points){
-            if(!point->member_polygones.contains(&poly))
-                throw std::runtime_error("validitycheck failed: point belongs to polygone but polygone doesn't belong to point");
-        }
-    }
-    for(auto& point : points){
-        for(auto& poly : point.member_polygones){
-            if(!poly->adj_points.contains(&point))
-                throw std::runtime_error("validitycheck failed: polygone belongs to point but point doesn't belong to polygone");
-        }
-    }
-    for(auto& line : lines){
-        //make sure that no points that are not neighbors have the same polygone
-        Point *prev=nullptr, *prev2=nullptr, *cur=nullptr;
-        for(auto& pair : line.points){
-            prev2 = prev;
-            prev = cur;
-            cur = pair.second;
-        }
-        if(prev2 != nullptr){
-            if(prev2->member_polygones.contains_or(cur->member_polygones)){
-                auto candidates = set_intersection(prev2->member_polygones, cur->member_polygones);
-                if(!prev->member_polygones.contains_and(candidates))
-                    throw std::runtime_error("validitycheck failed: line has a point that is not a neighbor but has the same polygone");
-            }
-                
-        }
-    }
-}
-#endif
-
-std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
+std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*poly2cut, Line*l)
 {
     static deque<Point*> visited_points;
     static deque<Line*> visited_edges;
@@ -136,19 +168,57 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
 
     visited_points.clear();    
     visited_edges.clear();
-
     
     for(auto edge : poly2cut->edges)
     {       
-
         auto [t_l,t_edge] = intersect_lines(*l, *edge);
         //no intersection
-        if(std::isinf(t_l) || std::isnan(t_l)){
+        if(std::isinf(t_l)){
             #ifdef DEBUG
-            std::cout << "Lines don't intersect because t_lt is invalid " << std::endl;
-            #endif            
+            std::cout << "Lines are parallel" << std::endl;
+            #endif
+            //if the lines are the same we don't cut but we find the corner points such that the marching front
+            //algorithm can continue
+            if(pointOnLine(edge->b,*l)){
+                #ifdef DEBUG
+                std::cout << "Lines are the same" << std::endl;
+                #endif
+                visited_points.clear();
+                for(auto edge_2: poly2cut->edges){
+                    if(edge != edge_2){
+                        auto [t_edge,t_edge_2] = intersect_lines(*edge, *edge_2);
+                        if(std::isinf(t_edge))
+                            continue;
+                        if(edge->points.count(t_edge)){
+                            if(edge->points[t_edge]->member_polygones.contains(poly2cut))
+                                visited_points.push_back(edge->points[t_edge]);
+                        }
+                    }
+                    if(visited_points.size() == 2)
+                        break;
+                }
+                #ifdef DEBUG
+                if(visited_points.size() != 2)
+                    throw std::runtime_error("visited_points.size() != 2");
+                #endif
+                return std::pair<std::pair<Point*,Point*>, std::pair<Polygone*, Polygone*>>(
+                    {visited_points[0],visited_points[1]},
+                    {poly2cut,nullptr}
+                );
+            }
             continue;
         }
+
+        #ifdef DEBUG
+        if(std::isnan(t_l))
+            throw std::runtime_error("t_l is nan. This should never happen...");
+        if(l->eval(t_l) != edge->eval(t_edge))
+            throw std::runtime_error("intersection point is not on both lines");
+        if(!pointOnLine(l->eval(t_l), *l))
+            throw std::runtime_error("evaluated point is not on line l");
+        if(!pointOnLine(edge->eval(t_edge), *edge))
+            throw std::runtime_error("evaluated point is not on line edge");
+        #endif
 
         //does the point already exist?
         if(edge->points.count(t_edge)){
@@ -188,6 +258,35 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
                 neighbor_points.push_back(plower_point);
                 neighbor_points.push_back(pupper_point);
 
+                #ifdef DEBUG
+                if(!l->points.contains(t_l))
+                    throw std::runtime_error("point l->points[t_l]) was not inserted into line");
+
+                if(!edge->points.contains(t_edge))
+                    throw std::runtime_error("point edge->points[t_edge]) was not inserted into line");
+
+                if(l->points[t_l] != edge->points[t_edge])
+                    throw std::runtime_error("point l->points[t_l]) and edge->points[t_edge]) are not the same");
+                
+                if(!pointOnLine(*l->points[t_l], *l)){
+                    std::cout << "(t_l,t_edge)=(" << t_l << "," << t_edge << ")" << std::endl;
+                    std::cout << "point line: (" << l->points[t_l]->v[0] << "," << l->points[t_l]->v[1] << ")" << std::endl;
+                    std::cout << "point edge: (" << edge->points[t_edge]->v[0] << "," << edge->points[t_edge]->v[1] << ")" << std::endl;
+                    std::cout << "edge: v=(" << edge->v[0] << "," << edge->v[1] << ") b=(" << edge->b[0] << "," << edge->b[1] << ")" << std::endl;
+                    std::cout << "line: v=(" << l->v[0] << "," << l->v[1] << ") b=(" << l->b[0] << "," << l->b[1] << ")" << std::endl;
+                    throw std::runtime_error("point l->points[t_l]) is not on line l");
+                }
+
+                if(!pointOnLine(*edge->points[t_edge], *edge)){
+                    std::cout << "(t_l,t_edge)=(" << t_l << "," << t_edge << ")" << std::endl;
+                    std::cout << "point line: (" << l->points[t_l]->v[0] << "," << l->points[t_l]->v[1] << ")" << std::endl;
+                    std::cout << "point edge: (" << edge->points[t_edge]->v[0] << "," << edge->points[t_edge]->v[1] << ")" << std::endl;
+                    std::cout << "edge: v=(" << edge->v[0] << "," << edge->v[1] << ") b=(" << edge->b[0] << "," << edge->b[1] << ")" << std::endl;
+                    std::cout << "line: v=(" << l->v[0] << "," << l->v[1] << ") b=(" << l->b[0] << "," << l->b[1] << ")" << std::endl;
+                    throw std::runtime_error("point edge->points[t_edge]) is not on line edge");    
+                }
+                #endif
+
                 if(!set_intersection(pupper_point->member_polygones, plower_point->member_polygones).contains(poly2cut))
                     throw std::runtime_error("poly2cut not in intersection of pupper_point and plower_point");
 
@@ -205,7 +304,7 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
                 continue;
             }
         }
-        
+                
         visited_points.push_back_unique(edge->points[t_edge]);
         visited_edges.push_back_unique(edge);        
         
@@ -213,9 +312,14 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
                 break;
     }
 
-    #ifdef DEBUG    
+    #ifdef DEBUG
+    if(visited_points.size() != 2)
+        throw std::runtime_error("visited_points.size() != 2");
+    
     lp.plotLine(*l, "blue");
+    std::cout<< "l: " << l << std::endl;
     for(auto edge : poly2cut->edges){
+        std::cout<< "edge: " << edge << std::endl;
         if(edge == visited_edges[0] or edge == visited_edges[1])            
             lp.plotLine(*edge, "red");
         else
@@ -233,8 +337,10 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
     lp.display();
     #endif
 
+    //TODO: make sure that the visited points are not the same. Prior point existence is necessary
+
     //we intersected our polygone
-    if(visited_edges.size() >0){
+    if(visited_edges.size() >1){
         #ifdef DEBUG
         validityCheck();
         #endif
@@ -321,8 +427,17 @@ std::pair<Point*,Point*> cut_polygone(Polygone*poly2cut, Line*l)
         }
         lp.display();
         validityCheck();
-        #endif        
-   }
+        #endif     
 
-   return std::pair<Point*,Point*>(visited_points[0],visited_points[1]);
+        return std::pair<std::pair<Point*,Point*>, std::pair<Polygone*, Polygone*>>(
+            {visited_points[0],visited_points[1]},
+        {poly2cut, pnewPoly}
+        );
+    }
+
+    return std::pair<std::pair<Point*,Point*>, std::pair<Polygone*, Polygone*>>(
+        {nullptr,nullptr},
+        {nullptr, nullptr}
+    );
+
 }

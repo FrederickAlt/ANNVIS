@@ -5,6 +5,7 @@
 #include "utils.h"
 #include "geometry.h"
 #include <sstream>
+#include <cmath>
 
 extern deque<Line> lines;
 
@@ -127,6 +128,21 @@ float* Matrix::operator[](size_t i) const {
 void Matrix::zero_out_row(size_t row)
 {
     memset(&_data[row * cols()], 0, cols() * sizeof(float));
+}
+
+bool Matrix::operator==(const Matrix &other) const
+{
+    if (this->cols() != other.cols() || this->rows() != other.rows()) {
+        return false;
+    }
+    for (uint i = 0; i < this->rows(); i++) {
+        for (uint j = 0; j < other.cols(); j++) {
+            if (fabs(this->_data[i * this->cols() + j] - other._data[i * other.cols() + j]) > 0.0001) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 Vector::Vector() : Matrix(){}

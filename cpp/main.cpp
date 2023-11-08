@@ -37,9 +37,9 @@ void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
 }
 
 //find next polygone for the marching front algorithm
-Polygone* find_next_poly(Polygone* curPoly, Point* originPoint, int row){
+Polygone* find_next_poly(std::pair<Polygone*,Polygone*> visitedPolys, Point* originPoint, int row){
     for(auto p : originPoint->member_polygones)
-        if(p != curPoly && evaluates_to_zero([row,curPoly](Vector &v){return curPoly->L.eval(v,row);},curPoly)){
+        if(p != visitedPolys.first && p != visitedPolys.second && evaluates_to_zero([row,p](Vector &v){return p->L.eval(v,row);},p)){
             return p;                
         }
     
@@ -49,10 +49,10 @@ Polygone* find_next_poly(Polygone* curPoly, Point* originPoint, int row){
 void marching_front(Point* originPoint, Polygone* start, int row){
 
     Polygone* curPoly = start;
+    Line* curLine = nullptr;
+    affine_linear* lastAffine = nullptr;
 
-    while(curPoly!=nullptr){        
-        Line* curLine;
-        affine_linear* lastAffine = nullptr;
+    while(curPoly!=nullptr){                
 
         //only if we actually have a new affine linear function we have to generate a new line
         if(lastAffine != &curPoly->L) {
@@ -60,18 +60,18 @@ void marching_front(Point* originPoint, Polygone* start, int row){
             curLine = curPoly->L.find_level_set(row);
         }
         
-        auto [cut1,cut2] = cut_polygone(curPoly, curLine);
+        auto [cuts,created_polys] = cut_polygone(curPoly, curLine);
 
-        if(cut1 != originPoint){
+        if(cuts.first != originPoint){
             //if we just start out, then we need to also progress on the other side
-            if(cut2 != originPoint){
-                Polygone* nextPoly = find_next_poly(curPoly, cut2, row);                
-                marching_front(cut2, nextPoly,row);                             
+            if(cuts.second != originPoint){
+                Polygone* nextPoly = find_next_poly(created_polys, cuts.second, row);                
+                marching_front(cuts.second, nextPoly,row);                             
             }
-            curPoly = find_next_poly(curPoly, cut1, row);
+            curPoly = find_next_poly(created_polys, cuts.first, row);
             if(nullptr == curPoly)
                 return;
-            originPoint = cut1;
+            originPoint = cuts.first;
         }
     }
 }

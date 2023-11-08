@@ -33,6 +33,7 @@ class Matrix
     Matrix& operator=(Matrix&& other)=default;
     float* operator [] (size_t i) const;
     void zero_out_row(size_t row);
+    bool operator==(const Matrix& other) const;
 };
 
 class Vector : public Matrix {
