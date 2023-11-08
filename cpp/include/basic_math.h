@@ -9,7 +9,7 @@ class Line;
 class Matrix
 {
     protected:
-    std::unique_ptr<float[]> _data;
+    std::unique_ptr<double[]> _data;
     std::size_t _rows;
     std::size_t _cols;
 
@@ -18,20 +18,20 @@ class Matrix
     const std::size_t cols() const;
     
     Matrix operator*(const Matrix& other) const;
-    Matrix operator*(float t) const;
+    Matrix operator*(double t) const;
     affine_linear operator*(const affine_linear& other) const;
     Matrix operator+(const Matrix& other) const;
     Matrix operator-(const Matrix& other) const;
     
     Matrix();
     Matrix(size_t rows, size_t cols);
-    Matrix(size_t rows, size_t cols, float* buf);
-    Matrix(size_t rows, size_t cols, std::initializer_list<float> values);
+    Matrix(size_t rows, size_t cols, double* buf);
+    Matrix(size_t rows, size_t cols, std::initializer_list<double> values);
     Matrix(const Matrix& other);
     Matrix& operator=(const Matrix& other);
     Matrix(Matrix&& other) = default;
     Matrix& operator=(Matrix&& other)=default;
-    float* operator [] (size_t i) const;
+    double* operator [] (size_t i) const;
     void zero_out_row(size_t row);
     bool operator==(const Matrix& other) const;
 };
@@ -40,13 +40,13 @@ class Vector : public Matrix {
     public:
     Vector();
     Vector(int rows);
-    Vector(int rows, float* buf);
-    Vector(std::initializer_list<float> values);
+    Vector(int rows, double* buf);
+    Vector(std::initializer_list<double> values);
     Vector(Matrix&& matrix);
 
     Vector operator+(const Vector& other) const;
-    float operator[](size_t i) const;
-    float& operator[](size_t i);
+    double operator[](size_t i) const;
+    double& operator[](size_t i);
 };
 
 template<typename T>
@@ -63,7 +63,7 @@ class affine_linear{
     Vector operator*(const Vector& other) const;
     affine_linear operator+(const Vector& other);
     Line* find_level_set(int i) const;
-    float eval(const Vector& v, int row) const;
+    double eval(const Vector& v, int row) const;
     Vector eval(const Vector& v) const;
 };
 

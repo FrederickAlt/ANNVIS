@@ -28,10 +28,10 @@ struct Point {
 
 struct Line{
     Vector v,b;
-    std::map <float, Point*> points;
+    FuzzyMap <double, Point*> points;
 
-    Vector eval(float t);
-    Line(Vector b,Vector v, std::map<float, Point*>  p) : v(std::move(v)), b(std::move(b)), points(std::move(p)) {};
+    Vector eval(double t);
+    Line(Vector b,Vector v, FuzzyMap<double, Point*>  p) : v(std::move(v)), b(std::move(b)), points(std::move(p)) {};
     Line() : v(2), b(2) {};
 };
 

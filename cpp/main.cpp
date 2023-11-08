@@ -37,50 +37,121 @@ void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
 }
 
 //find next polygone for the marching front algorithm
-Polygone* find_next_poly(std::pair<Polygone*,Polygone*> visitedPolys, Point* originPoint, int row){
-    for(auto p : originPoint->member_polygones)
-        if(p != visitedPolys.first && p != visitedPolys.second && evaluates_to_zero([row,p](Vector &v){return p->L.eval(v,row);},p)){
+Polygone* find_next_poly(deque<Polygone*>& visited_polys, Point* originPoint, int row){
+    for(auto p : originPoint->member_polygones){
+        if(visited_polys.contains(p))
+            continue;
+        if(evaluates_to_zero(p,row)){
             return p;                
         }
-    
+    }
     return nullptr;
 }
 
-void marching_front(Point* originPoint, Polygone* start, int row){
+Point* marching_front(Point* originPoint, Polygone* start, int row){
 
+    //we need those for the edgecase where we intersect a polygone in one point only to remember the polygones 
+    //from previous iterations that also lie next to the current originPoint
+    deque<Polygone*> visited_polys;
     Polygone* curPoly = start;
     Line* curLine = nullptr;
     affine_linear* lastAffine = nullptr;
+    Point* curPoint = originPoint;
 
     while(curPoly!=nullptr){                
 
         //only if we actually have a new affine linear function we have to generate a new line
         if(lastAffine != &curPoly->L) {
             lastAffine = &curPoly->L;
-            curLine = curPoly->L.find_level_set(row);
-        }
-        
-        auto [cuts,created_polys] = cut_polygone(curPoly, curLine);
-
-        if(cuts.first != originPoint){
-            //if we just start out, then we need to also progress on the other side
-            if(cuts.second != originPoint){
-                Polygone* nextPoly = find_next_poly(created_polys, cuts.second, row);                
-                marching_front(cuts.second, nextPoly,row);                             
+            #ifdef DEBUG
+            if(!evaluates_to_zero(curPoly,row)){
+                throw std::invalid_argument("affine linear function does not evaluate to zero");
             }
-            curPoly = find_next_poly(created_polys, cuts.first, row);
-            if(nullptr == curPoly)
-                return;
-            originPoint = cuts.first;
+            #endif
+            curLine = curPoly->L.find_level_set(row);
+            #ifdef DEBUG
+            std::cout << "found new line" << std::endl;
+            #endif
+        }
+        #ifdef DEBUG
+        else{
+            std::cout << "using old line" << std::endl;
+        }
+        #endif
+
+        #ifdef DEBUG
+        std::cout << "----------------------------cut_polygone start------------------------" << std::endl;
+        #endif
+        auto [cuts,created_polys] = cut_polygone(curPoly, curLine);
+        #ifdef DEBUG
+        std::cout << "----------------------------cut_polygone end------------------------" << std::endl;
+        std::cout << "cuts.second is nullptr: " << (cuts.second == nullptr) << std::endl;
+        #endif
+        
+        if(created_polys.second != nullptr){
+            //we are going to move to a new point. We don't need to remeber past polygones
+            //since the next point will only have the current polygone as a member
+            #ifdef DEBUG
+            std::cout << "going to new point" << std::endl;
+            #endif
+            visited_polys.clear();
+            visited_polys.push_back(curPoly);
+        }
+        else{
+            //We are staying at the same point and have chosen the wrong poly as it is only intersected in one point
+            #ifdef DEBUG
+            std::cout << "staying at same point" << std::endl;
+            #endif
+            visited_polys.push_back(created_polys.first);
+        }
+        if(originPoint == nullptr){
+            //we are starting out and both ends need to be progressed
+            Polygone* nextPoly = find_next_poly(visited_polys, cuts.second, row);
+            #ifdef DEBUG
+                std::cout << "starting marching front at second cut" << std::endl;
+            #endif
+            originPoint = marching_front(cuts.second, nextPoly, row);
+            #ifdef DEBUG
+                std::cout << "starting marching front at first cut" << std::endl;
+            #endif
+            curPoint = cuts.second;
+        }
+        if(originPoint != curPoint && (cuts.first == originPoint || cuts.second == originPoint)){
+            //we have come back to the origin point and are done
+            #ifdef DEBUG
+            std::cout << "origin point reached again" << std::endl;
+            #endif
+            return curPoint;
+        }
+        if(cuts.first != curPoint){
+            curPoly = find_next_poly(visited_polys, cuts.first, row);
+            if(nullptr == curPoly){
+                #ifdef DEBUG
+                std::cout << "no next poly found" << std::endl;
+                #endif
+                return curPoint;
+            }
+            curPoint = cuts.first;
+        }
+        else if(cuts.second != curPoint){            
+            curPoly = find_next_poly(visited_polys, cuts.second, row);
+            if(nullptr == curPoly){
+                #ifdef DEBUG
+                std::cout << "no next poly found" << std::endl;
+                #endif
+                return curPoint;
+            }
+            curPoint = cuts.second;            
         }
     }
+    return curPoint;
 }
 
 void marching_front(auto start, int row){
     marching_front(nullptr, start, row);
 }
 
-extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buffers, float x_min, float x_max, float y_min, float y_max) {
+extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buffers, double x_min, double x_max, double y_min, double y_max) {
     #if DEBUG
     try{
     #endif
@@ -115,7 +186,13 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
             }
             std::cout << "found starting polygone" << std::endl;
             //start a marching fron algorithm at both ends to split polygones up
+            #ifdef DEBUG
+            std::cout << "----------------------marching front start------------------------" << std::endl;
+            #endif
             marching_front(start,row);
+            #ifdef DEBUG
+            std::cout << "----------------------marching front end------------------------" << std::endl;
+            #endif
         }
         if(h < num_arrays-2)
             update_affine_linears(shapes[h*2][0], Matrix(shapes[(h+1)*2][0],shapes[(h+1)*2][1],buffers[(h+1)*2]), Vector(shapes[(h+1)*2 + 1][0],buffers[(h+1)*2+1]));
@@ -139,7 +216,7 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, float** buff
     #endif
 }
 
-extern "C" void populateLineArray(float* buffer){
+extern "C" void populateLineArray(double* buffer){
     #ifdef DEBUG
     LinePlotter lp(1000,1000);
     for(auto line : lines){
@@ -151,7 +228,7 @@ extern "C" void populateLineArray(float* buffer){
     lp.display();
     #endif
     for (std::size_t i = 0; i < lines.size(); ++i) {
-        float x0,y0,x1,y1;
+        double x0,y0,x1,y1;
         Line line = lines[i];
 
         //get the lowest and highest point to span the line

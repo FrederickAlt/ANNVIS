@@ -12,29 +12,29 @@ struct Line;
 struct Point;
 
 struct finiteLine{
-    float x1;
-    float y1;
-    float x2;
-    float y2;
+    double x1;
+    double y1;
+    double x2;
+    double y2;
     unsigned long col;
 };
 
 struct coloredPoint{
-    std::pair<float,float> p;
+    std::pair<double,double> p;
     unsigned long col;
 };
 
 struct infiniteLine{
-    std::pair<float,float> b;
-    std::pair<float,float> v;
+    std::pair<double,double> b;
+    std::pair<double,double> v;
     unsigned long col;
 
-    infiniteLine(std::pair<float,float> b, std::pair<float,float> v, unsigned long col) : b(std::move(b)), v(std::move(v)),col(col) {};
+    infiniteLine(std::pair<double,double> b, std::pair<double,double> v, unsigned long col) : b(std::move(b)), v(std::move(v)),col(col) {};
 };
 
 struct transform{
-    std::pair<float,float> scale;
-    std::pair<float,float> translate;
+    std::pair<double,double> scale;
+    std::pair<double,double> translate;
     unsigned long col;
 
     void transformLine(finiteLine& line);
@@ -63,7 +63,7 @@ public:
     LinePlotter(unsigned int width, unsigned int height);
     void drawText(int x, int y, const std::string &text);
     void plotLine(const Line& line, const std::string& color);
-    void plotLine(std::pair<float,float> X, std::pair<float,float> Y, const std::string& color);
+    void plotLine(std::pair<double,double> X, std::pair<double,double> Y, const std::string& color);
     void plotPoint(const Point& point, const std::string& color);
     void transformMembers();
     void display();

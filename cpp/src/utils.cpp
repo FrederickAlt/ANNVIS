@@ -11,7 +11,7 @@ extern deque<Point> points;
 extern deque<Polygone> polygones;
 
 
-void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float x_max, float y_min, float y_max){
+void construct_initial_poly(double** buffers,int32_t** shapes,double x_min, double x_max, double y_min, double y_max){
 
     std::cout << "constructing initial points" << std::endl;
     //construct the corner points of the initial rectangle
@@ -60,24 +60,47 @@ void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float 
     polygones.push_back(std::move(p));
 }
 
+bool evaluates_to_zero(Polygone* poly, int row){
+    double min = std::numeric_limits<double>::max();
+    double max = -std::numeric_limits<double>::max();
+    for (auto& p : poly->adj_points)
+    {
+        double val = poly->L.eval(p->v)[row];
+        if (val < min)
+        {
+            min = val;
+        }
+        if (val > max)
+        {
+            max = val;
+        }
+    }
+    if (signum(max) == signum(min) or signum(max) == 0 or signum(min) == 0)
+        return true;
+    #ifdef DEBUG
+    if(max > 1e10 or min < -1e10)
+        throw std::runtime_error("evaluates_to_zero: max or min is too big");
+    #endif
+    return false;
+}
+
 
 Polygone* find_starting_polygone(int i, Polygone* start)
 {
     static std::unordered_set<Polygone*> visited;
     visited.clear();
     auto cur_poly = start;
-
     
     Point* pmin_point = nullptr;
     Point* pmax_point = nullptr;
     
     while(1){
-        float min = std::numeric_limits<float>::max();
-        float max = -std::numeric_limits<float>::max();
+        double min = std::numeric_limits<double>::max();
+        double max = -std::numeric_limits<double>::max();
         
         for (auto p : cur_poly->adj_points)
         {
-            float val = cur_poly->L.eval(p->v)[i];
+            double val = cur_poly->L.eval(p->v)[i];
             if (val < min)
             {                
                 min = val;
@@ -90,7 +113,12 @@ Polygone* find_starting_polygone(int i, Polygone* start)
             }
         }
         if (signum(max) != signum(min) or signum(max) == 0 or signum(min) == 0)
+        {
+            #ifdef DEBUG
+            std::cout << "found starting poly with: (min,max)=(" << min << "," << max << ")"<< std::endl;
+            #endif
             return cur_poly;
+        }
         
         auto chosen_point = (min > 0) ? pmin_point : pmax_point;
         #ifdef DEBUG
@@ -106,13 +134,16 @@ Polygone* find_starting_polygone(int i, Polygone* start)
                 break;
             }
         }
+        #ifdef DEBUG
+        std::cout << "evaluates_to_zero: (" << min << "," << max << ")"<< std::endl;
+        #endif
         return nullptr;
     }
 }
 
 void display_progress(int current, int total) {
     const int bar_width = 50;  // Width of the progress bar in characters
-    float progress = static_cast<float>(current) / total;
+    double progress = static_cast<double>(current) / total;
 
     int pos = static_cast<int>(bar_width * progress);
     for (int i = 0; i < bar_width; ++i) {

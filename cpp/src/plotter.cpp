@@ -5,10 +5,10 @@
 
 void LinePlotter::updateTransform()
 {
-    float x_min = std::numeric_limits<float>::max();
-    float x_max = std::numeric_limits<float>::min();
-    float y_min = std::numeric_limits<float>::max();
-    float y_max = std::numeric_limits<float>::min();
+    double x_min = std::numeric_limits<double>::max();
+    double x_max = std::numeric_limits<double>::min();
+    double y_min = std::numeric_limits<double>::max();
+    double y_max = std::numeric_limits<double>::min();
 
     if(finLines.empty() && points.empty()){
         trans = {{1,1},{0,0}};
@@ -39,8 +39,8 @@ void LinePlotter::updateTransform()
         y_min -= .5;
     }
 
-    float newWidth = width * .9;
-    float newHeight = height * .9;
+    double newWidth = width * .9;
+    double newHeight = height * .9;
 
     trans.scale.first = newWidth / (x_max - x_min);
     trans.scale.second = newHeight / (y_max - y_min);
@@ -92,7 +92,7 @@ void LinePlotter::plotLine(const Line& line, const std::string& color) {
     lines.push_back({{line.b[0],line.b[1]}, {line.v[0],line.v[1]},col});
 }
 
-void LinePlotter::plotLine(std::pair<float,float> X, std::pair<float,float> Y, const std::string &color)
+void LinePlotter::plotLine(std::pair<double,double> X, std::pair<double,double> Y, const std::string &color)
 {
     unsigned long col = get_color(color);
     finLines.push_back({X.first, X.second, Y.first, Y.second, col});
@@ -126,18 +126,18 @@ void LinePlotter::transformMembers(){
     for(auto& line : lines){
         trans.transformLine(line);
         
-        float t_x_min = 0;
-        float t_x_max = 0;
-        float t_y_min = 0;
-        float t_y_max = 0;
+        double t_x_min = 0;
+        double t_x_max = 0;
+        double t_y_min = 0;
+        double t_y_max = 0;
 
         if(line.v.first != 0){
             t_x_min = -line.b.first / line.v.first;
             t_x_max = (width - line.b.first) / line.v.first;
         }
         else{
-            t_x_min = -std::numeric_limits<float>::max();
-            t_x_max = std::numeric_limits<float>::max();
+            t_x_min = -std::numeric_limits<double>::max();
+            t_x_max = std::numeric_limits<double>::max();
         }
 
         if(line.v.second != 0){
@@ -145,12 +145,12 @@ void LinePlotter::transformMembers(){
             t_y_max = (height - line.b.second) / line.v.second;
         }
         else{
-            t_y_min = -std::numeric_limits<float>::max();
-            t_y_max = std::numeric_limits<float>::max();
+            t_y_min = -std::numeric_limits<double>::max();
+            t_y_max = std::numeric_limits<double>::max();
         }
 
-        float t_min = std::max(t_x_min, t_y_min);
-        float t_max = std::min(t_x_max, t_y_max);
+        double t_min = std::max(t_x_min, t_y_min);
+        double t_max = std::min(t_x_max, t_y_max);
 
         finiteLine finLine;
         finLine.x1 = line.b.first + t_min * line.v.first;

@@ -32,7 +32,7 @@ def parse_args():
                         help="Batch size")
     parser.add_argument("--workingDir", type=str, required=True,
                         help="Working directory path")
-    parser.add_argument("--lr", type=float,
+    parser.add_argument("--lr", type=double,
                         help="explicit learningrate")
 
     args = parser.parse_args()
@@ -101,8 +101,8 @@ def plot_net(net,gt_data=None, iters=None, color=False):
 
 class CustomDataset(Dataset):
     def __init__(self, x_data, y_data):
-        self.x_data = torch.from_numpy(x_data.astype(np.float32))
-        self.y_data = torch.from_numpy(y_data.astype(np.float32))
+        self.x_data = torch.from_numpy(x_data.astype(np.double32))
+        self.y_data = torch.from_numpy(y_data.astype(np.double32))
         self.length = len(x_data)
 
     def __len__(self):

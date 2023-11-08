@@ -12,15 +12,15 @@ extern deque<Line> lines;
 Matrix::Matrix() : _data(nullptr), _rows(0), _cols(0) {}
 
 Matrix::Matrix(size_t rows, size_t cols) 
-    : _data(std::make_unique<float[]>(rows * cols)), _rows(rows), _cols(cols) {}
+    : _data(std::make_unique<double[]>(rows * cols)), _rows(rows), _cols(cols) {}
 
-Matrix::Matrix(size_t rows, size_t cols, float* buf) 
-    : _data(std::make_unique<float[]>(rows * cols)), _rows(rows), _cols(cols) {
+Matrix::Matrix(size_t rows, size_t cols, double* buf) 
+    : _data(std::make_unique<double[]>(rows * cols)), _rows(rows), _cols(cols) {
     std::copy(buf, buf + (rows * cols), _data.get());
 }
 
-Matrix::Matrix(size_t rows, size_t cols, std::initializer_list<float> values) 
-    : _data(std::make_unique<float[]>(rows * cols)), _rows(rows), _cols(cols) {
+Matrix::Matrix(size_t rows, size_t cols, std::initializer_list<double> values) 
+    : _data(std::make_unique<double[]>(rows * cols)), _rows(rows), _cols(cols) {
     #ifdef DEBUG
     if (values.size() != _rows * _cols) {
         throw std::invalid_argument("Initializer list size does not match matrix dimensions.");
@@ -30,7 +30,7 @@ Matrix::Matrix(size_t rows, size_t cols, std::initializer_list<float> values)
 }
 
 Matrix::Matrix(const Matrix& other)
-    : _data(std::make_unique<float[]>(other._rows * other._cols)), _rows(other._rows), _cols(other._cols) {
+    : _data(std::make_unique<double[]>(other._rows * other._cols)), _rows(other._rows), _cols(other._cols) {
     std::copy(other._data.get(), other._data.get() + (_rows * _cols), _data.get());
 }
 
@@ -38,7 +38,7 @@ Matrix& Matrix::operator=(const Matrix& other) {
     if (this != &other) {
         _rows = other._rows;
         _cols = other._cols;
-        _data = std::make_unique<float[]>(_rows * _cols);
+        _data = std::make_unique<double[]>(_rows * _cols);
         std::copy(other._data.get(), other._data.get() + (_rows * _cols), _data.get());
     }
     return *this;
@@ -56,7 +56,7 @@ Matrix Matrix::operator*(const Matrix &other) const {
     Matrix result(this->_rows, other._cols);
     for (uint i = 0; i < this->_rows; i++) {
         for (uint j = 0; j < other._cols; j++) {
-            float sum = 0;
+            double sum = 0;
             for (uint k = 0; k < this->_cols; k++) {
                 sum += this->_data[i * this->_cols + k] * other._data[k * other._cols + j];
             }
@@ -66,7 +66,7 @@ Matrix Matrix::operator*(const Matrix &other) const {
     return result;
 }
 
-Matrix Matrix::operator*(float t) const
+Matrix Matrix::operator*(double t) const
 {
     Matrix result(this->rows(), this->cols());
     for (uint i = 0; i < this->rows(); i++) {
@@ -80,7 +80,9 @@ Matrix Matrix::operator*(float t) const
 
 affine_linear Matrix::operator*(const affine_linear &other) const
 {
-    return affine_linear(*this * other.W, (Vector)(*this * other.b));
+    Matrix product = *this * other.W;
+    Vector b = *this * other.b;
+    return affine_linear(std::move(product), std::move(b));
 }
 
 Matrix Matrix::operator+(const Matrix &other) const
@@ -116,7 +118,7 @@ Matrix Matrix::operator-(const Matrix &other) const
     return result;
 }
 
-float* Matrix::operator[](size_t i) const {
+double* Matrix::operator[](size_t i) const {
     #ifdef DEBUG
     if (i >= this->rows()) {
         throw std::invalid_argument("Index out of bounds.");
@@ -127,7 +129,7 @@ float* Matrix::operator[](size_t i) const {
 
 void Matrix::zero_out_row(size_t row)
 {
-    memset(&_data[row * cols()], 0, cols() * sizeof(float));
+    memset(&_data[row * cols()], 0, cols() * sizeof(double));
 }
 
 bool Matrix::operator==(const Matrix &other) const
@@ -137,7 +139,7 @@ bool Matrix::operator==(const Matrix &other) const
     }
     for (uint i = 0; i < this->rows(); i++) {
         for (uint j = 0; j < other.cols(); j++) {
-            if (fabs(this->_data[i * this->cols() + j] - other._data[i * other.cols() + j]) > 0.0001) {
+            if (fabs(this->_data[i * this->cols() + j] - other._data[i * other.cols() + j]) > PRECISION) {
                 return false;
             }
         }
@@ -149,9 +151,9 @@ Vector::Vector() : Matrix(){}
 
 Vector::Vector(int rows) : Matrix(rows, 1){}
 
-Vector::Vector(int rows, float *buf) : Matrix(rows, 1, buf){}
+Vector::Vector(int rows, double *buf) : Matrix(rows, 1, buf){}
 
-Vector::Vector(std::initializer_list<float> values) : Matrix(values.size(), 1, values){}
+Vector::Vector(std::initializer_list<double> values) : Matrix(values.size(), 1, values){}
 
 Vector::Vector(Matrix&& matrix) : Matrix(std::move(matrix))
 {
@@ -168,12 +170,12 @@ Vector Vector::operator+(const Vector &other) const
     return Vector(Matrix::operator+(other));
 }
 
-float Vector::operator[](size_t i) const
+double Vector::operator[](size_t i) const
 {
     return Matrix::operator[](i)[0];
 }
 
-float& Vector::operator[](size_t i)
+double& Vector::operator[](size_t i)
 {
     return Matrix::operator[](i)[0];
 }
@@ -186,7 +188,22 @@ affine_linear::affine_linear(const Matrix &W,const Vector &b) : W(W), b(b)
         std::ostringstream oss;
         oss << "Matrix dimensions do not match. W.rows = " << W.rows() << " b.rows = " << b.rows();
         throw std::invalid_argument(oss.str());
-    }    
+    }
+    //check that neither W nor b contain invalid values
+    for(uint i = 0; i < W.rows(); i++)
+    {
+        for(uint j = 0; j < W.cols(); j++)
+        {
+            if(std::isnan(W[i][j]) || std::isinf(W[i][j]))
+            {
+                throw std::invalid_argument("W contains invalid values.");
+            }
+        }
+        if(std::isnan(b[i]) || std::isinf(b[i]))
+        {
+            throw std::invalid_argument("b contains invalid values.");
+        }
+    }
     #endif
 }
 
@@ -208,7 +225,7 @@ affine_linear affine_linear::operator+(const Vector &other)
 
 // find the level sets of the components of the affine linear function f(x) = Wx + b
 Line* affine_linear::find_level_set(int i) const
-{
+{    
     lines.emplace_back();
     Vector& v = lines.back().v;
     Vector& c = lines.back().b;
@@ -218,15 +235,39 @@ Line* affine_linear::find_level_set(int i) const
     c[0] = 0;
     c[1] = -b[i]/W[i][1];
 
+    #ifdef DEBUG
+    if(std::isnan(v[0]) || std::isnan(v[1]) || std::isnan(c[0]) || std::isnan(c[1]) || 
+       std::isinf(v[0]) || std::isinf(v[1]) || std::isinf(c[0]) || std::isinf(c[1]))
+  
+    {
+        throw std::invalid_argument("Line contains invalid values.");
+    }
+    #endif
+
     return &lines.back();
 }
 
-affine_linear::affine_linear(Matrix &&W, Vector &&b) : W(std::move(W)), b(std::move(b))
+affine_linear::affine_linear(Matrix &&_W, Vector &&_b) : W(std::move(_W)), b(std::move(_b))
 {
     #ifdef DEBUG
     if(W.rows() != b.rows())
     {
         throw std::invalid_argument("Matrix dimensions do not match.");
+    }
+    //check that neither W nor b contain invalid values
+    for(uint i = 0; i < W.rows(); i++)
+    {
+        for(uint j = 0; j < W.cols(); j++)
+        {
+            if(std::isnan(W[i][j]) || std::isinf(W[i][j]))
+            {
+                throw std::invalid_argument("W contains invalid values.");
+            }
+        }
+        if(std::isnan(b[i]) || std::isinf(b[i]))
+        {
+            throw std::invalid_argument("b contains invalid values.");
+        }
     }
     #endif
 }
@@ -236,9 +277,9 @@ Vector affine_linear::eval(const Vector &v) const
     return W * v + b;
 }
 
-float affine_linear::eval(const Vector& v, int row) const
+double affine_linear::eval(const Vector& v, int row) const
 {
-    float sum = 0;
+    double sum = 0;
     for(uint i = 0; i < v.rows(); i++)
     {
         sum += W[row][i] * v[i];

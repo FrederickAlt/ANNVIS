@@ -6,6 +6,13 @@
 #include <algorithm>
 #include <list>
 #include <limits>
+#include <map>
+#include <optional>
+#include <initializer_list>
+
+#ifndef PRECISION
+#define PRECISION 0.0000000000000001
+#endif
 
 template<typename T>
 class list : public std::list<T> {
@@ -121,6 +128,26 @@ public:
 
 };
 
+template<typename K, typename V>
+class FuzzyMap : public std::map<K, V> {
+        static_assert(std::is_pointer<V>::value, "V must be a pointer type.");
+public:
+    using std::map<K, V>::map; // Inheriting constructors
+
+    V fuzzy_get(const K& target, const K& epsilon = PRECISION) {
+        auto lower = this->lower_bound(target - epsilon);
+        auto upper = this->lower_bound(target + epsilon);
+
+        // If the lower bound is not equal to the upper bound, a match is found
+        if (lower != upper) {
+            return lower->second;
+        }
+
+        // If no match is found, return nullptr
+        return nullptr;
+    }
+};
+
 template<typename Container, typename Function>
 void iterate_circular(typename Container::iterator it_start, 
                       typename Container::iterator it_end,                        
@@ -146,28 +173,9 @@ int signum(T val) {return (T(0) < val) - (val < T(0));}
 
 #include "geometry.h"
 
-template<typename Func>
-bool evaluates_to_zero(Func f, Polygone* poly){
-    float min = std::numeric_limits<float>::min();
-    float max = std::numeric_limits<float>::max();
-    for (auto& p : poly->adj_points)
-        {
-            float val = f(p->v);
-            if (val < min)
-            {
-                min = val;
-            }
-            if (val > max)
-            {
-                max = val;
-            }
-        }
-        if (signum(max) == signum(min) or signum(max) == 0 or signum(min) == 0)
-            return true;
-    return false;
-}
+bool evaluates_to_zero(Polygone* poly, int row);
 
-void construct_initial_poly(float** buffers,int32_t** shapes,float x_min, float x_max, float y_min, float y_max);
+void construct_initial_poly(double** buffers,int32_t** shapes,double x_min, double x_max, double y_min, double y_max);
 
 Polygone* find_starting_polygone(int i, Polygone* start);
 

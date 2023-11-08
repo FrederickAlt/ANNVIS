@@ -4,6 +4,8 @@ from setuptools import setup, Extension
 
 DEBUG_MODE = False
 WARNINGS = True
+#up to which accuracy doubles are considered the same
+PRECISION = 1e-6
 
 if '--debug' in sys.argv:
     DEBUG_MODE = True
@@ -19,13 +21,14 @@ for dirpath, dirnames, filenames in os.walk('cpp'):
             cpp_files.append(os.path.join(dirpath, filename))
 
 flags = ['-std=c++20', '-Wno-reorder']
-macros = []
+macros = [("PRECISION",PRECISION)]
 libraries = []
 
 if DEBUG_MODE:
     macros.append(('DEBUG', 1))  # Define DEBUG in debug mode
     flags.append('-g')  # Append debug symbols
-    flags.append('-Og')  # Disable optimizations
+    flags.append('-O0')  # Disable optimizations
+    flags += ['-fno-inline', '-fno-inline-small-functions', '-fno-inline-functions']  # Enable sanitizers
     libraries = ['X11']
 else:
     flags.append('-Ofast')  # Optimize code in non-debug mode
