@@ -167,7 +167,7 @@ struct status{
 
 std::pair<Point*, Point*> find_intersection_with_poly(Line* l, Polygone* poly, status& s){
 
-    static std::deque<Point*> visited_points;
+    static deque<Point*> visited_points;
     visited_points.clear();
     
     for(auto edge : poly->edges)
@@ -175,9 +175,48 @@ std::pair<Point*, Point*> find_intersection_with_poly(Line* l, Polygone* poly, s
         auto [t_l,t_edge] = intersect_lines(*l, *edge);
         //no intersection
         if(std::isinf(t_l)){
-            if(pointOnLine(edge->b, *l)){
+            if(pointOnLine(edge->b, *l))
+                //this is used later to determine weather we create new poly's or find the
+                //neighbors of the line that already existed as an edge
                 s.same = true;
+            
+            continue;
+        }
+        //does the interssection point already exist?
+        else if(edge->points.fuzzy_get(t_edge)){
+
+            //the point is not an adjacent point to the polygone or already visited
+            if(!edge->points.fuzzy_get(t_edge)->member_polygones.contains(poly) || visited_points.contains(edge->points.fuzzy_get(t_edge))){
+                #ifdef DEBUG
+                std::cout << "point is no candidate" << std::endl;
+                #endif
+                continue;
             }
+                        
+            l->points[t_l] = edge->points.fuzzy_get(t_edge);
+        }
+        //point does not exist
+        else{
+            //check if the intersection is in the bounds of the polygone, substrack PRECISION
+            //to find points that barely lie outside the polygone
+
+            auto upper_it = edge->points.lower_bound(t_edge-PRECISION);
+            
+            //out of the confines of the polygone
+            if (upper_it == edge->points.end() || upper_it == edge->points.begin())            
+            {
+                #ifdef DEBUG
+                std::cout << "lines don't intersect because the intersection is out of the bounds of the polygone" << std::endl;
+                #endif
+                continue;
+            }
+            
+            auto lower_it = upper_it;
+            lower_it--;
+
+            //get the beneighbooring points
+            auto [upper, pupper_point] = *upper_it;
+            auto [lower, plower_point] = *lower_it;
         }
 
     }
