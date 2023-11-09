@@ -220,8 +220,7 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
             continue;
         }
 
-        #ifdef DEBUG
-        
+        #ifdef DEBUG        
         if(l->eval(t_l) != edge->eval(t_edge)){
             std::ostringstream oss;
             oss << "l->eval(t_l) != edge->eval(t_edge): (" << l->eval(t_l)[0] << "," << l->eval(t_l)[1] << ") != (" << edge->eval(t_edge)[0] << "," << edge->eval(t_edge)[1] << ")";
@@ -424,19 +423,17 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
         if (reverse)
             std::swap(l1_it, l2_it);
 
-        iterate_circular(l1_it, l2_it, poly2cut->edges, [&](Line* l){
-            pnewPoly->edges.push_back(l);
+        iterate_circular(l1_it, l2_it, poly2cut->edges, [&](Line* pline){
+            pnewPoly->edges.push_back(pline);
         });
         pnewPoly->edges.push_back(l);
 
         list<Line*>& new_edges = *(new list<Line*>());
         new_edges.push_back(l);
-        iterate_circular(l2_it, l1_it, poly2cut->edges, [&](Line* l){
-            new_edges.push_back(l);
+        iterate_circular(l2_it, l1_it, poly2cut->edges, [&](Line* pline){
+            new_edges.push_back(pline);
         });
-
         pnewPoly->L = poly2cut->L;
-
     
         //replace the old polygone
         new (poly2cut) Polygone(poly2cut->L, std::move(new_edges), std::move(new_adj_points));
