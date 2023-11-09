@@ -161,6 +161,28 @@ void make_intersection_point(Line* edge, Line* l,double t_edge, double t_l, Poin
     p->member_polygones+=neighbor_polygones;
 }
 
+struct status{
+    uint8_t same : 1;
+};
+
+std::pair<Point*, Point*> find_intersection_with_poly(Line* l, Polygone* poly, status& s){
+
+    static std::deque<Point*> visited_points;
+    visited_points.clear();
+    
+    for(auto edge : poly->edges)
+    {
+        auto [t_l,t_edge] = intersect_lines(*l, *edge);
+        //no intersection
+        if(std::isinf(t_l)){
+            if(pointOnLine(edge->b, *l)){
+                s.same = true;
+            }
+        }
+
+    }
+}
+
 std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*poly2cut, Line*l)
 {    
     static deque<Point*> visited_points;
@@ -173,7 +195,7 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
     validityCheck();
     #endif
 
-    visited_points.clear();    
+    visited_points.clear();
     visited_edges.clear();
     
     for(auto edge : poly2cut->edges)
