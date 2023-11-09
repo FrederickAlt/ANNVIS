@@ -75,7 +75,7 @@ bool evaluates_to_zero(Polygone* poly, int row){
             max = val;
         }
     }
-    if (signum(max) == signum(min) or signum(max) == 0 or signum(min) == 0)
+    if (signum(max) != signum(min) or signum(max) == 0 or signum(min) == 0)
         return true;
     #ifdef DEBUG
     if(max > 1e10 or min < -1e10)
@@ -85,22 +85,22 @@ bool evaluates_to_zero(Polygone* poly, int row){
 }
 
 
-Polygone* find_starting_polygone(int i, Polygone* start)
+Polygone* find_starting_polygone(int row, Polygone* start)
 {
     static std::unordered_set<Polygone*> visited;
     visited.clear();
     auto cur_poly = start;
-    
-    Point* pmin_point = nullptr;
-    Point* pmax_point = nullptr;
-    
+        
     while(1){
+WHILE_START:
+        Point* pmin_point = nullptr;
+        Point* pmax_point = nullptr;
         double min = std::numeric_limits<double>::max();
         double max = -std::numeric_limits<double>::max();
         
-        for (auto p : cur_poly->adj_points)
+        for (auto& p : cur_poly->adj_points)
         {
-            double val = cur_poly->L.eval(p->v)[i];
+            double val = cur_poly->L.eval(p->v)[row];
             if (val < min)
             {                
                 min = val;
@@ -116,6 +116,8 @@ Polygone* find_starting_polygone(int i, Polygone* start)
         {
             #ifdef DEBUG
             std::cout << "found starting poly with: (min,max)=(" << min << "," << max << ")"<< std::endl;
+            if(!evaluates_to_zero(cur_poly,row))
+                throw std::runtime_error("starting poly does not evaluate to zero");
             #endif
             return cur_poly;
         }
@@ -126,12 +128,11 @@ Polygone* find_starting_polygone(int i, Polygone* start)
             throw std::runtime_error("chosen_point is invalid");
         #endif
 
-
         for (auto& it : chosen_point->member_polygones) {
             if (!visited.count(it)) {  // Check if the polygon is not visited
                 visited.insert(cur_poly);  // Mark the polygon as visited
                 cur_poly = it;  // Move to the next polygon
-                break;
+                goto WHILE_START;
             }
         }
         #ifdef DEBUG

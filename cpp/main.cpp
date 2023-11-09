@@ -186,7 +186,7 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
             }
             std::cout << "found starting polygone" << std::endl;
             //start a marching fron algorithm at both ends to split polygones up
-            #ifdef DEBUG
+            #ifdef DEBUG           
             std::cout << "----------------------marching front start------------------------" << std::endl;
             #endif
             marching_front(start,row);

@@ -34,6 +34,7 @@ class Matrix
     double* operator [] (size_t i) const;
     void zero_out_row(size_t row);
     bool operator==(const Matrix& other) const;
+    bool operator!=(const Matrix& other) const;
 };
 
 class Vector : public Matrix {
@@ -62,6 +63,8 @@ class affine_linear{
     affine_linear(Matrix&& W, Vector&& b);
     Vector operator*(const Vector& other) const;
     affine_linear operator+(const Vector& other);
+    bool operator==(const affine_linear& other) const;
+    bool operator!=(const affine_linear& other) const;
     Line* find_level_set(int i) const;
     double eval(const Vector& v, int row) const;
     Vector eval(const Vector& v) const;

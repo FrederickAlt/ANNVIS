@@ -147,6 +147,11 @@ bool Matrix::operator==(const Matrix &other) const
     return true;
 }
 
+bool Matrix::operator!=(const Matrix &other) const
+{
+    return !(*this == other);
+}
+
 Vector::Vector() : Matrix(){}
 
 Vector::Vector(int rows) : Matrix(rows, 1){}
@@ -247,6 +252,11 @@ Line* affine_linear::find_level_set(int i) const
     return &lines.back();
 }
 
+bool affine_linear::operator!=(const affine_linear &other) const
+{
+    return !(*this == other);
+}
+
 affine_linear::affine_linear(Matrix &&_W, Vector &&_b) : W(std::move(_W)), b(std::move(_b))
 {
     #ifdef DEBUG
@@ -285,4 +295,9 @@ double affine_linear::eval(const Vector& v, int row) const
         sum += W[row][i] * v[i];
     }
     return sum + b[row];
+}
+
+bool affine_linear::operator==(const affine_linear &other) const
+{
+    return W == other.W && b == other.b;
 }
