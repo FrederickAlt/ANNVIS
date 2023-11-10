@@ -261,8 +261,7 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
     
     auto[intersect_p, intersect_e] = find_intersection_with_poly(l, poly2cut, s);
 
-    #ifdef DEBUG    
-    lp.plotLine(*l, "blue");
+    #ifdef DEBUG        
     for(auto edge : poly2cut->edges){
         if(edge == intersect_e.first || edge == intersect_e.second)
             lp.plotLine(*edge, "red");
@@ -276,7 +275,13 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
         else 
             lp.plotPoint(*point, "black");        
     }
+    lp.plotLine(*l, "blue");
     lp.display();
+
+    for(auto& edge : poly2cut->edges)
+        if(edge == l)
+            throw std::runtime_error("l is in poly2cut");
+    
 
     if(intersect_p.first == nullptr)
         throw std::runtime_error("no intersection with poly occured.");

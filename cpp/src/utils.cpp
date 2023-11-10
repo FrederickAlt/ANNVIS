@@ -5,6 +5,7 @@
 #include <limits>
 #include "geometry.h"
 #include "basic_math.h"
+#include <cmath>
 
 extern deque<Line> lines;
 extern deque<Point> points;
@@ -75,7 +76,7 @@ bool evaluates_to_zero(Polygone* poly, int row){
             max = val;
         }
     }
-    if (signum(max) != signum(min) or max == 0 or min == 0)
+    if (signum(max) != signum(min) or max==0 or min == 0)
         return true;
     #ifdef DEBUG
     if(max > 1e10 or min < -1e10)
@@ -96,8 +97,7 @@ WHILE_START:
         Point* pmin_point = nullptr;
         Point* pmax_point = nullptr;
         double min = std::numeric_limits<double>::max();
-        double max = -std::numeric_limits<double>::max();
-        
+        double max = -std::numeric_limits<double>::max();        
         for (auto& p : cur_poly->adj_points)
         {
             double val = cur_poly->L.eval(p->v)[row];
@@ -112,13 +112,10 @@ WHILE_START:
                 pmax_point = p;
             }
         }
-        if (signum(max) != signum(min) or max == 0 or min == 0)
+        if (signum(max) != signum(min) or max ==0 or min ==0)
         {
             #ifdef DEBUG
             std::cout << "found starting poly with: (min,max)=(" << min << "," << max << ")"<< std::endl;
-            if(!evaluates_to_zero(cur_poly,row)){
-                throw std::runtime_error("starting poly does not evaluate to zero");
-            }
             #endif
             return cur_poly;
         }

@@ -99,6 +99,9 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
 
         #ifdef DEBUG
         std::cout << "----------------------------cut_polygone start------------------------" << std::endl;
+        if(!evaluates_to_zero(curPoly,row)){
+            throw std::invalid_argument("polygone does not evaluate to zero");
+        }
         #endif
         auto [cuts,created_polys] = cut_polygone(curPoly, curLine);
         #ifdef DEBUG
@@ -189,7 +192,7 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
     int hidden_layers = num_arrays/2 - 1;
 
     for(int h=0; h < hidden_layers-1; h++) {
-        std::cout << "starting with layer " << h+1 << std::endl;
+        std::cout << "---------------------starting with layer " << h+1 << "----------------------" << std::endl;
 
         for(int row=0; row < shapes[h*2][0]; row++) {
             #ifndef DEBUG
@@ -198,7 +201,7 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
 
             //find the first polygone where the affine linear function passes through 0  
             std::cout << "searching for starting polygone" << std::endl;          
-            auto start = find_starting_polygone(h, &polygones[0]);
+            auto start = find_starting_polygone(row, &polygones[0]);
             if (start == nullptr) {
                 std::cout << "no starting polygone found for row "<< row << std::endl;
                 continue;
@@ -206,6 +209,9 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
             std::cout << "found starting polygone" << std::endl;
             //start a marching fron algorithm at both ends to split polygones up
             #ifdef DEBUG           
+            if(!evaluates_to_zero(start,row)){
+                throw std::runtime_error("starting poly does not evaluate to zero");
+            }
             std::cout << "----------------------marching front start------------------------" << std::endl;
             #endif
             marching_front(start,row);
