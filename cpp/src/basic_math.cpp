@@ -235,10 +235,19 @@ Line* affine_linear::find_level_set(int i) const
     Vector& v = lines.back().v;
     Vector& c = lines.back().b;
 
-    v[0] = 1;
-    v[1] = W[i][0]/W[i][1];
-    c[0] = 0;
-    c[1] = -b[i]/W[i][1];
+    if(fabs(W[i][1]) > fabs(W[i][0]))
+    {
+        v[0] = 1;
+        v[1] = -W[i][0]/W[i][1];
+        c[0] = 0;
+        c[1] = -b[i]/W[i][1];
+    }
+    else{
+        v[0] = -W[i][1]/W[i][0];
+        v[1] = 1;
+        c[0] = -b[i]/W[i][0];
+        c[1] = 0;
+    }
 
     #ifdef DEBUG
     if(std::isnan(v[0]) || std::isnan(v[1]) || std::isnan(c[0]) || std::isnan(c[1]) || 

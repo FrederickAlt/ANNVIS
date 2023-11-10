@@ -3,6 +3,7 @@
 #include "include/basic_math.h"
 #include "include/geometry.h"
 #include "include/utils.h"
+#include <cmath>
 #ifdef DEBUG
 #include "plotter.h"
 #endif
@@ -48,6 +49,21 @@ Polygone* find_next_poly(deque<Polygone*>& visited_polys, Point* originPoint, in
     return nullptr;
 }
 
+#ifdef DEBUG
+bool evaluates_to_zero(const affine_linear& L, const Line& l, int row){
+    for(int t = -10; t <= 10; t++){
+        Vector v = l.eval(t);
+        double res = L.eval(v,row);
+        if(fabs(res) > PRECISION)
+        {
+            std::cout << "affine linear function evaluated to " << res << std::endl;
+            return false;
+        }
+    }
+    return true;
+}
+#endif
+
 Point* marching_front(Point* originPoint, Polygone* start, int row){
 
     //we need those for the edgecase where we intersect a polygone in one point only to remember the polygones 
@@ -71,6 +87,9 @@ Point* marching_front(Point* originPoint, Polygone* start, int row){
             curLine = curPoly->L.find_level_set(row);
             #ifdef DEBUG
             std::cout << "found new line" << std::endl;
+            if(!evaluates_to_zero(curPoly->L,*curLine, row)){
+                throw std::invalid_argument("line does not evaluate to zero");
+            }
             #endif
         }
         #ifdef DEBUG

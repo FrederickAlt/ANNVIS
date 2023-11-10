@@ -213,187 +213,187 @@ std::unordered_set<T>& operator+=(std::unordered_set<T>& set1, const std::unorde
     return set1;
 }
 
-template <typename K, typename V>
-struct Node {
-    K key;
-    V value;
-    Node* left;
-    Node* right;
+// template <typename K, typename V>
+// struct Node {
+//     K key;
+//     V value;
+//     Node* left;
+//     Node* right;
 
-    Node(K key, V value) : key(key), value(value), left(nullptr), right(nullptr) {}
-};
+//     Node(K key, V value) : key(key), value(value), left(nullptr), right(nullptr) {}
+// };
 
-template <typename K, typename V>
-class FuzzyMap2{
-    private:
-    Node root;
-    std::deque<Node> nodes;
+// template <typename K, typename V>
+// class FuzzyMap2{
+//     private:
+//     Node root;
+//     std::deque<Node> nodes;
 
-    bool fuzzy_equals(K key1, K key2, K epsilon = PRECISION){
-        return key1 - epsilon < key2 && key1 + epsilon > key2;
-    }
+//     bool fuzzy_equals(K key1, K key2, K epsilon = PRECISION){
+//         return key1 - epsilon < key2 && key1 + epsilon > key2;
+//     }
 
-    bool fuzzy_less(K key1, K key2, K epsilon = PRECISION){
-        return key1 + epsilon < key2;
-    }
+//     bool fuzzy_less(K key1, K key2, K epsilon = PRECISION){
+//         return key1 + epsilon < key2;
+//     }
 
-    bool fuzzy_greater(K key1, K key2, K epsilon = PRECISION){
-        return key1 - epsilon > key2;
-    }
+//     bool fuzzy_greater(K key1, K key2, K epsilon = PRECISION){
+//         return key1 - epsilon > key2;
+//     }
 
-    void fuzzy_accum_childs(K key, Node& cur, std::Vector<V>& result, epsilon = PRECISION){
-        if(cur.left != nullptr){            
-            if(fuzzy_less(cur.left->key, key, epsilon)){
-                Node& left_node = *cur.left;
-                //if the left is smaller go right to increase the key
-                //until it is again equal or we end at null
-                do{
-                    if(left_node.right != nullptr)
-                        left_node = left_node.right;
-                    else
-                        break;
-                }while(fuzzy_less(left_node->key, key, epsilon));
+//     void fuzzy_accum_childs(K key, Node& cur, std::Vector<V>& result, epsilon = PRECISION){
+//         if(cur.left != nullptr){            
+//             if(fuzzy_less(cur.left->key, key, epsilon)){
+//                 Node& left_node = *cur.left;
+//                 //if the left is smaller go right to increase the key
+//                 //until it is again equal or we end at null
+//                 do{
+//                     if(left_node.right != nullptr)
+//                         left_node = left_node.right;
+//                     else
+//                         break;
+//                 }while(fuzzy_less(left_node->key, key, epsilon));
                 
-                //if we found a node to the right that was again equal we proceed with that node
-                if(left_node != nullptr){
-                    result.push_back(left_node->value);
-                    fuzzy_accum_childs(key, left_node, result, epsilon);
-                }                
-            }
-            else if(fuzzy_equals(cur.left->key, key, epsilon)){
-                result.push_back(cur.left->value);
-                fuzzy_accum_childs(key, cur.left, result, epsilon);
-            }
-        }
-        if(cur.right != nullptr){
-            if(fuzzy_greater(cur.right->key, key, epsilon)){
-                Node& right_node = *cur.right;
-                //if the right is bigger go left to decrease the key
-                //until it is again equal or we end at null
-                do{
-                    if(right_node.left != nullptr)
-                        right_node = right_node.left;
-                    else
-                        break;
-                }while(fuzzy_greater(right_node->key, key, epsilon));
+//                 //if we found a node to the right that was again equal we proceed with that node
+//                 if(left_node != nullptr){
+//                     result.push_back(left_node->value);
+//                     fuzzy_accum_childs(key, left_node, result, epsilon);
+//                 }                
+//             }
+//             else if(fuzzy_equals(cur.left->key, key, epsilon)){
+//                 result.push_back(cur.left->value);
+//                 fuzzy_accum_childs(key, cur.left, result, epsilon);
+//             }
+//         }
+//         if(cur.right != nullptr){
+//             if(fuzzy_greater(cur.right->key, key, epsilon)){
+//                 Node& right_node = *cur.right;
+//                 //if the right is bigger go left to decrease the key
+//                 //until it is again equal or we end at null
+//                 do{
+//                     if(right_node.left != nullptr)
+//                         right_node = right_node.left;
+//                     else
+//                         break;
+//                 }while(fuzzy_greater(right_node->key, key, epsilon));
                 
-                //if we found a node to the left that was again equal we proceed with that node
-                if(right_node != nullptr){
-                    result.push_back(right_node->value);
-                    fuzzy_accum_childs(key, right_node, result, epsilon);
-                }                
-            }
-            else if(fuzzy_equals(cur.right->key, key, epsilon)){
-                result.push_back(cur.right->value);
-                fuzzy_accum_childs(key, cur.right, result, epsilon);
-            }
-        }        
-    }
+//                 //if we found a node to the left that was again equal we proceed with that node
+//                 if(right_node != nullptr){
+//                     result.push_back(right_node->value);
+//                     fuzzy_accum_childs(key, right_node, result, epsilon);
+//                 }                
+//             }
+//             else if(fuzzy_equals(cur.right->key, key, epsilon)){
+//                 result.push_back(cur.right->value);
+//                 fuzzy_accum_childs(key, cur.right, result, epsilon);
+//             }
+//         }        
+//     }
 
-    public:
+//     public:
 
-    void insert(Key key, V value){
-        Node& cur = root;
+//     void insert(Key key, V value){
+//         Node& cur = root;
 
-        while(true){
-            if(cur.key < key){
-                if(cur.right == nullptr){                    
-                    deque.emplace_back(key,value);
-                    cur.right = &deque.back();
-                    return;
-                }
-                cur = cur.right;
-            }
-            else if(cur.key > key){
-                if(cur.left == nullptr){
-                    deque.emplace_back(key,value);
-                    cur.left = &deque.back();
-                    return;
-                }
-                cur = cur.left;
-            }
-            else{
-                cur.value = value;
-                return;
-            }
-        }
-    }
+//         while(true){
+//             if(cur.key < key){
+//                 if(cur.right == nullptr){                    
+//                     deque.emplace_back(key,value);
+//                     cur.right = &deque.back();
+//                     return;
+//                 }
+//                 cur = cur.right;
+//             }
+//             else if(cur.key > key){
+//                 if(cur.left == nullptr){
+//                     deque.emplace_back(key,value);
+//                     cur.left = &deque.back();
+//                     return;
+//                 }
+//                 cur = cur.left;
+//             }
+//             else{
+//                 cur.value = value;
+//                 return;
+//             }
+//         }
+//     }
 
-    void fuzzy_instert(Key key, V value, Key epsilon = PRECISION){
-        Node& cur = root;
+//     void fuzzy_instert(Key key, V value, Key epsilon = PRECISION){
+//         Node& cur = root;
 
-        while(true){
-            if(fuzzy_less(cur.key, key, epsilon)){
-                if(cur.right == nullptr){                    
-                    deque.emplace_back(key,value);
-                    cur.right = &deque.back();
-                    return;
-                }
-                cur = cur.right;
-            }
-            else if(fuzzy_greater(cur.key, key, epsilon)){
-                if(cur.left == nullptr){
-                    deque.emplace_back(key,value);
-                    cur.left = &deque.back();
-                    return;
-                }
-                cur = cur.left;
-            }
-            else{
-                cur.value = value;
-                return;
-            }
-        }
-    }
+//         while(true){
+//             if(fuzzy_less(cur.key, key, epsilon)){
+//                 if(cur.right == nullptr){                    
+//                     deque.emplace_back(key,value);
+//                     cur.right = &deque.back();
+//                     return;
+//                 }
+//                 cur = cur.right;
+//             }
+//             else if(fuzzy_greater(cur.key, key, epsilon)){
+//                 if(cur.left == nullptr){
+//                     deque.emplace_back(key,value);
+//                     cur.left = &deque.back();
+//                     return;
+//                 }
+//                 cur = cur.left;
+//             }
+//             else{
+//                 cur.value = value;
+//                 return;
+//             }
+//         }
+//     }
 
-    std::vector<V> fuzzy_get(K key, epsilon = PRECISION){
-        std::vector<V> result;
-        Node& cur = root;
+//     std::vector<V> fuzzy_get(K key, epsilon = PRECISION){
+//         std::vector<V> result;
+//         Node& cur = root;
 
-        while(true){
-            if(fuzzy_less(cur.key, key, epsilon)){
-                if(cur.right == nullptr){
-                    return result;
-                }
-                cur = cur.right;
-            }
-            else if(fuzzy_greater(cur.key, key, epsilon)){
-                if(cur.left == nullptr){
-                    return result;
-                }
-                cur = cur.left;
-            }
-            else{
-                result.push_back(cur.value);
-                fuzzy_accum_childs(key, cur, result, epsilon);
-                return result;
-            }
-        }
-    }
+//         while(true){
+//             if(fuzzy_less(cur.key, key, epsilon)){
+//                 if(cur.right == nullptr){
+//                     return result;
+//                 }
+//                 cur = cur.right;
+//             }
+//             else if(fuzzy_greater(cur.key, key, epsilon)){
+//                 if(cur.left == nullptr){
+//                     return result;
+//                 }
+//                 cur = cur.left;
+//             }
+//             else{
+//                 result.push_back(cur.value);
+//                 fuzzy_accum_childs(key, cur, result, epsilon);
+//                 return result;
+//             }
+//         }
+//     }
     
-    V& operator[](K key){
-        Node& cur = root;
+//     V& operator[](K key){
+//         Node& cur = root;
 
-        while(true){
-            if(cur.key < key){
-                if(cur.right == nullptr){                    
-                    deque.emplace_back(key,value);
-                    cur.right = &deque.back();
-                    return cur.right->value;
-                }
-                cur = cur.right;
-            }
-            else if(cur.key > key){
-                if(cur.left == nullptr){
-                    deque.emplace_back(key,value);
-                    cur.left = &deque.back();
-                    return cur.left->value;
-                }
-                cur = cur.left;
-            }
-            else{
-                return cur.value;
-            }
-        }
-    }
-};
+//         while(true){
+//             if(cur.key < key){
+//                 if(cur.right == nullptr){                    
+//                     deque.emplace_back(key,value);
+//                     cur.right = &deque.back();
+//                     return cur.right->value;
+//                 }
+//                 cur = cur.right;
+//             }
+//             else if(cur.key > key){
+//                 if(cur.left == nullptr){
+//                     deque.emplace_back(key,value);
+//                     cur.left = &deque.back();
+//                     return cur.left->value;
+//                 }
+//                 cur = cur.left;
+//             }
+//             else{
+//                 return cur.value;
+//             }
+//         }
+//     }
+// };

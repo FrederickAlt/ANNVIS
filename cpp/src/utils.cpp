@@ -116,8 +116,9 @@ WHILE_START:
         {
             #ifdef DEBUG
             std::cout << "found starting poly with: (min,max)=(" << min << "," << max << ")"<< std::endl;
-            if(!evaluates_to_zero(cur_poly,row))
+            if(!evaluates_to_zero(cur_poly,row)){
                 throw std::runtime_error("starting poly does not evaluate to zero");
+            }
             #endif
             return cur_poly;
         }
@@ -135,9 +136,6 @@ WHILE_START:
                 goto WHILE_START;
             }
         }
-        #ifdef DEBUG
-        std::cout << "evaluates_to_zero: (" << min << "," << max << ")"<< std::endl;
-        #endif
         return nullptr;
     }
 }
