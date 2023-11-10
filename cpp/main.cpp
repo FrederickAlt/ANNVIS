@@ -64,7 +64,7 @@ bool evaluates_to_zero(const affine_linear& L, const Line& l, int row){
 }
 #endif
 
-Point* marching_front(Point* originPoint, Polygone* start, int row){
+Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygone*>* visited_polys_param = nullptr){
 
     //we need those for the edgecase where we intersect a polygone in one point only to remember the polygones 
     //from previous iterations that also lie next to the current originPoint
@@ -74,16 +74,15 @@ Point* marching_front(Point* originPoint, Polygone* start, int row){
     affine_linear* lastAffine = nullptr;
     Point* curPoint = originPoint;
 
+    if(visited_polys_param){
+        visited_polys = *visited_polys_param;
+    }
+
     while(curPoly!=nullptr){                
 
         //only if we actually have a new affine linear function we have to generate a new line
         if(lastAffine != &curPoly->L) {
             lastAffine = &curPoly->L;
-            #ifdef DEBUG
-            if(!evaluates_to_zero(curPoly,row)){
-                throw std::invalid_argument("affine linear function does not evaluate to zero");
-            }
-            #endif
             curLine = curPoly->L.find_level_set(row);
             #ifdef DEBUG
             std::cout << "found new line" << std::endl;
@@ -101,7 +100,7 @@ Point* marching_front(Point* originPoint, Polygone* start, int row){
         #ifdef DEBUG
         std::cout << "----------------------------cut_polygone start------------------------" << std::endl;
         #endif
-        auto [cuts,created_polys] = cut_polygone(curPoly, curLine);
+        auto [cuts,created_polys] = cut_polygone(curPoly, curLine, originPoint);
         #ifdef DEBUG
         std::cout << "----------------------------cut_polygone end------------------------" << std::endl;
         std::cout << "cuts.second is nullptr: " << (cuts.second == nullptr) << std::endl;
@@ -115,13 +114,14 @@ Point* marching_front(Point* originPoint, Polygone* start, int row){
             #endif
             visited_polys.clear();
             visited_polys.push_back(curPoly);
+            visited_polys.push_back(created_polys.second);
         }
         else{
             //We are staying at the same point and have chosen the wrong poly as it is only intersected in one point
             #ifdef DEBUG
             std::cout << "staying at same point" << std::endl;
             #endif
-            visited_polys.push_back(created_polys.first);
+            visited_polys.push_back(created_polys.first);            
         }
         if(originPoint == nullptr){
             //we are starting out and both ends need to be progressed
@@ -129,7 +129,7 @@ Point* marching_front(Point* originPoint, Polygone* start, int row){
             #ifdef DEBUG
                 std::cout << "starting marching front at second cut" << std::endl;
             #endif
-            originPoint = marching_front(cuts.second, nextPoly, row);
+            originPoint = marching_front(cuts.second, nextPoly, row, &visited_polys);
             #ifdef DEBUG
                 std::cout << "starting marching front at first cut" << std::endl;
             #endif

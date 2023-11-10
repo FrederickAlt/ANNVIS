@@ -160,8 +160,8 @@ public:
 };
 
 template<typename Container, typename Function>
-void iterate_circular(typename Container::iterator it_start, 
-                      typename Container::iterator it_end,                        
+void iterate_circular(const typename Container::iterator it_start, 
+                      const typename Container::iterator it_end,                        
                       Container& container,
                       Function func) {
     if (container.empty()) return;

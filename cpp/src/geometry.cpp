@@ -49,14 +49,14 @@ std::pair<double,double> intersect_lines(Line& l1, Line& l2)
     return std::pair<double,double>(t1,t2);
 }
 
-bool approximatelyEqual(double a, double b, double epsilon = PRECISION) {
-    return std::abs(a - b) <= epsilon;
+inline bool approximatelyEqual(double a, double b, double epsilon = PRECISION) {
+    return fabs(a - b) <= epsilon;
 }
 
-bool pointOnLine(const Point& point, const Line& line) {
+bool pointOnLine(const Vector& point, const Line& line) {
     const Vector& v = line.v;
     const Vector& b = line.b;
-    const Vector& p = point.v;
+    const Vector& p = point;
 
     if (v[0] == 0) {
         return approximatelyEqual(p[0], b[0]);
@@ -67,6 +67,10 @@ bool pointOnLine(const Point& point, const Line& line) {
         double t2 = (p[1] - b[1]) / v[1];
         return approximatelyEqual(t1, t2);
     }
+}
+
+bool pointOnLine(const Point& point, const Line& line) {
+    return pointOnLine(point.v, line);
 }
 
 #ifdef DEBUG
@@ -138,17 +142,6 @@ void make_intersection_point(Line* edge, Line* l,double t_edge, double t_l, Poin
         else{
             //no it doesn't
             poly->adj_points.insert(found_it, p);
-            // #ifdef DEBUG
-            
-            // if(found_it == poly->adj_points.begin())
-            //     it = poly->adj_points.end();
-            // else{
-            //     it = found_it;
-            //     it--;
-            // }
-            // if (*it != plower_point)
-            //     throw std::runtime_error("plower_point not found in polygone");            
-            // #endif
         }
             
     }
@@ -171,6 +164,7 @@ std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_wi
     static deque<Point*> visited_points;
     static deque<Line*> visited_edges;
     visited_points.clear();
+    visited_edges.clear();
     s = {0};
 
     if(origin != nullptr)
@@ -240,7 +234,11 @@ std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_wi
         #ifndef DEBUG
         if (visited_points.size() == 2)
             break;
+        #else
+        if(!pointOnLine(*edge->points.fuzzy_get(t_edge), *edge))
+        throw std::runtime_error("intersectionpoint and edge don't intersect");
         #endif
+
     }
     if(visited_points.size() == 0){
         #ifdef DEBUG
@@ -263,13 +261,13 @@ std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_wi
     return {{visited_points[0], visited_points[1]}, {visited_edges[0], visited_edges[1]}};
 }
 
-std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*poly2cut, Line*l)
+std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*poly2cut, Line*l, Point* origin)
 {    
     status s;
     
-    auto[intersect_p, intersect_e] = find_intersection_with_poly(l, poly2cut, s);
+    auto[intersect_p, intersect_e] = find_intersection_with_poly(l, poly2cut, s, origin);
 
-    #ifdef DEBUG
+    #ifdef DEBUG    
     if(intersect_p.first == nullptr)
         throw std::runtime_error("no intersection with poly occured.");
 
@@ -341,31 +339,24 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
             throw std::runtime_error("visited_edges not found in polygone");
         #endif
 
-        auto it = l1_it;
-        bool reverse = false;
-        while(it != l2_it){
-            it++;
-            if(it == poly2cut->edges.end())
-            {
-                reverse = true;
-                break;
-            }
-        }
-
-        if (reverse)
-            std::swap(l1_it, l2_it);
-
+        pnewPoly->edges.push_back(l);
         iterate_circular(l1_it, l2_it, poly2cut->edges, [&](Line* pline){
+            std::cout << "adding line: " << pline << std::endl;
             pnewPoly->edges.push_back(pline);
         });
-        pnewPoly->edges.push_back(l);
 
         list<Line*>& new_edges = *(new list<Line*>());
         new_edges.push_back(l);
         iterate_circular(l2_it, l1_it, poly2cut->edges, [&](Line* pline){
+            std::cout << "adding line: " << pline << std::endl;
             new_edges.push_back(pline);
         });
         pnewPoly->L = poly2cut->L;
+
+        #ifdef DEBUG
+        if(poly2cut->edges.size() + 4 != pnewPoly->edges.size() + new_edges.size())
+            throw std::runtime_error("something went wrong during poly cutting.");
+        #endif
     
         //replace the old polygone
         new (poly2cut) Polygone(poly2cut->L, std::move(new_edges), std::move(new_adj_points));

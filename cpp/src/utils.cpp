@@ -23,27 +23,27 @@ void construct_initial_poly(double** buffers,int32_t** shapes,double x_min, doub
     std::cout << "constructing initial lines" << std::endl;
     //construct the lines of the initial rectangle
     lines.push_back({
-        {x_min, y_max}, {x_max, 0},{
+        {x_min, y_max}, {x_max-x_min, 0},{
             {0.0, &points[0]},
-            {2.0, &points[1]}
+            {1.0, &points[1]}
         }
     });
     lines.push_back({
-        {x_max, y_max}, {0, y_min},{
+        {x_max, y_max}, {0, y_min - y_max},{
             {0.0, &points[1]},
-            {2.0, &points[2]}
+            {1.0, &points[2]}
         }
     });
     lines.push_back({
-        {x_max, y_min}, {x_min, 0},{
+        {x_max, y_min}, {x_min-x_max, 0},{
             {0.0, &points[2]},
-            {2.0, &points[3]}
+            {1.0, &points[3]}
         }
     });
     lines.push_back({
-        {x_min, y_min}, {0, y_max},{
+        {x_min, y_min}, {0, y_max-y_min},{
             {0.0, &points[3]},
-            {2.0, &points[0]}
+            {1.0, &points[0]}
         }
     });
 
