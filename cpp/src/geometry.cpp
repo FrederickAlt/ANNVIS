@@ -159,16 +159,13 @@ struct status{
     uint8_t new_points : 1;
 };
 
-std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_with_poly(Line* l, Polygone* poly, status& s, Point* origin = nullptr){
+std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_with_poly(Line* l, Polygone* poly, status& s){
     
     static deque<Point*> visited_points;
     static deque<Line*> visited_edges;
     visited_points.clear();
     visited_edges.clear();
     s = {0};
-
-    if(origin != nullptr)
-        visited_points.push_back(origin);
     
     for(auto edge : poly->edges)
     {
@@ -232,7 +229,7 @@ std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_wi
         visited_points.push_back_unique(edge->points.fuzzy_get(t_edge));
         visited_edges.push_back_unique(edge);
         #ifndef DEBUG
-        if (visited_points.size() == 2)
+        if (visited_edges.size() == 2)
             break;
         #else
         if(!pointOnLine(*edge->points.fuzzy_get(t_edge), *edge))
@@ -241,9 +238,6 @@ std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_wi
 
     }
     if(visited_points.size() == 0){
-        #ifdef DEBUG
-        std::cout << "No intersection occured." << std::endl;
-        #endif
         return {{nullptr, nullptr}, {nullptr, nullptr}};
     }
     if(visited_points.size() == 1){
@@ -252,40 +246,40 @@ std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_wi
         #endif
         return {{visited_points[0], nullptr}, {nullptr, nullptr}};
     }
-    if(visited_points.size() > 2){
+    if(visited_points.size() > 2 || visited_edges.size() != 2){
         #ifdef DEBUG
-        std::cout << "Warning: Intersection with more than two points occured." << std::endl;
+        std::cout << "Warning: Intersection with more than two points occured or not 2 intersected edges." << std::endl;
         #endif
         return {{visited_points[0], visited_points[1]}, {visited_edges[0], visited_edges[1]}};
     }
     return {{visited_points[0], visited_points[1]}, {visited_edges[0], visited_edges[1]}};
 }
 
-std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*poly2cut, Line*l, Point* origin)
+std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*poly2cut, Line*l)
 {    
     status s;
     
-    auto[intersect_p, intersect_e] = find_intersection_with_poly(l, poly2cut, s, origin);
+    auto[intersect_p, intersect_e] = find_intersection_with_poly(l, poly2cut, s);
 
     #ifdef DEBUG    
-    if(intersect_p.first == nullptr)
-        throw std::runtime_error("no intersection with poly occured.");
-
     lp.plotLine(*l, "blue");
     for(auto edge : poly2cut->edges){
-        if(edge == intersect_e.first or edge == intersect_e.second)
+        if(edge == intersect_e.first || edge == intersect_e.second)
             lp.plotLine(*edge, "red");
         else
             lp.plotLine(*edge, "black");
     }
     for(auto point : poly2cut->adj_points)
-    {
-        if(point == intersect_p.first or point == intersect_p.second)
+    {       
+        if(point == intersect_p.first || point == intersect_p.second)
             lp.plotPoint(*point, "red");
-        else
+        else 
             lp.plotPoint(*point, "black");        
     }
     lp.display();
+
+    if(intersect_p.first == nullptr)
+        throw std::runtime_error("no intersection with poly occured.");
     #endif
 
     if(s.same){
@@ -341,14 +335,12 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
 
         pnewPoly->edges.push_back(l);
         iterate_circular(l1_it, l2_it, poly2cut->edges, [&](Line* pline){
-            std::cout << "adding line: " << pline << std::endl;
             pnewPoly->edges.push_back(pline);
         });
 
         list<Line*>& new_edges = *(new list<Line*>());
         new_edges.push_back(l);
         iterate_circular(l2_it, l1_it, poly2cut->edges, [&](Line* pline){
-            std::cout << "adding line: " << pline << std::endl;
             new_edges.push_back(pline);
         });
         pnewPoly->L = poly2cut->L;

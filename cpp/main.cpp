@@ -100,7 +100,7 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
         #ifdef DEBUG
         std::cout << "----------------------------cut_polygone start------------------------" << std::endl;
         #endif
-        auto [cuts,created_polys] = cut_polygone(curPoly, curLine, originPoint);
+        auto [cuts,created_polys] = cut_polygone(curPoly, curLine);
         #ifdef DEBUG
         std::cout << "----------------------------cut_polygone end------------------------" << std::endl;
         std::cout << "cuts.second is nullptr: " << (cuts.second == nullptr) << std::endl;
@@ -127,15 +127,15 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
             //we are starting out and both ends need to be progressed
             Polygone* nextPoly = find_next_poly(visited_polys, cuts.second, row);
             #ifdef DEBUG
-                std::cout << "starting marching front at second cut" << std::endl;
+                std::cout << "starting marching front at second cut with origin " << cuts.second << " and poly: " << nextPoly <<  std::endl;
             #endif
             originPoint = marching_front(cuts.second, nextPoly, row, &visited_polys);
             #ifdef DEBUG
-                std::cout << "starting marching front at first cut" << std::endl;
+                std::cout << "continouing marching front at first cut with origin " << originPoint << std::endl;
             #endif
             curPoint = cuts.second;
         }
-        if(originPoint != curPoint && (cuts.first == originPoint || cuts.second == originPoint)){
+        else if(cuts.first == originPoint || cuts.second == originPoint){
             //we have come back to the origin point and are done
             #ifdef DEBUG
             std::cout << "origin point reached again" << std::endl;

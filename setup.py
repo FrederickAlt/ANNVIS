@@ -5,7 +5,7 @@ from setuptools import setup, Extension
 DEBUG_MODE = False
 WARNINGS = True
 #up to which accuracy doubles are considered the same
-PRECISION = 1e-6
+PRECISION = 1e-12
 
 if '--debug' in sys.argv:
     DEBUG_MODE = True

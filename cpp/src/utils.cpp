@@ -75,7 +75,7 @@ bool evaluates_to_zero(Polygone* poly, int row){
             max = val;
         }
     }
-    if (signum(max) != signum(min) or signum(max) == 0 or signum(min) == 0)
+    if (signum(max) != signum(min) or max == 0 or min == 0)
         return true;
     #ifdef DEBUG
     if(max > 1e10 or min < -1e10)
@@ -112,7 +112,7 @@ WHILE_START:
                 pmax_point = p;
             }
         }
-        if (signum(max) != signum(min) or signum(max) == 0 or signum(min) == 0)
+        if (signum(max) != signum(min) or max == 0 or min == 0)
         {
             #ifdef DEBUG
             std::cout << "found starting poly with: (min,max)=(" << min << "," << max << ")"<< std::endl;

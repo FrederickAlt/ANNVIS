@@ -35,6 +35,6 @@ struct Line{
     Line() : v(2), b(2) {};
 };
 
-std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*p, Line*l, Point* origin);
+std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*p, Line*l);
 
 #endif
