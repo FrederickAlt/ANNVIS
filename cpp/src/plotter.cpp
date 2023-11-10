@@ -1,3 +1,4 @@
+#ifdef Debug
 #include "plotter.h"
 #include <cmath>
 #include <unordered_map>
@@ -257,3 +258,4 @@ void transform::transformPoint(coloredPoint &point)
     point.p.first = point.p.first * scale.first + translate.first;
     point.p.second = point.p.second * scale.second + translate.second;
 }
+#endif
