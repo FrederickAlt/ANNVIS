@@ -4,7 +4,7 @@
 #include <memory>
 
 class affine_linear;
-class Line;
+struct Line;
 
 class Matrix
 {

@@ -124,17 +124,31 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
             #ifdef DEBUG
             std::cout << "staying at same point" << std::endl;
             #endif
-            visited_polys.push_back(created_polys.first);            
+            visited_polys.push_back(created_polys.first);   
+            if(cuts.second == nullptr){
+                //We intersected the polygone only in one point, search for the next neighbor of this point or stop if non is left
+                #ifdef DEBUG
+                if(curPoint != nullptr and curPoint != cuts.first)
+                    throw("Polygone only cut in a single point but the point is not the curPoint.") 
+                #endif
+                curPoly = find_next_poly(visited_polys, cuts.first, row);
+                if(nullptr == curPoly){
+                    #ifdef DEBUG
+                    std::cout << "no next poly found" << std::endl;
+                    #endif
+                    return curPoint;
+                }
+            }         
         }
         if(originPoint == nullptr){
             //we are starting out and both ends need to be progressed
             Polygone* nextPoly = find_next_poly(visited_polys, cuts.second, row);
             #ifdef DEBUG
-                std::cout << "starting marching front at second cut with origin " << cuts.second << " and poly: " << nextPoly <<  std::endl;
+                std::cout << "starting marching front at second cut" <<  std::endl;
             #endif
             originPoint = marching_front(cuts.second, nextPoly, row, &visited_polys);
             #ifdef DEBUG
-                std::cout << "continouing marching front at first cut with origin " << originPoint << std::endl;
+                std::cout << "continouing marching front at first cut" << std::endl;
             #endif
             curPoint = cuts.second;
         }
@@ -155,7 +169,7 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
             }
             curPoint = cuts.first;
         }
-        else if(cuts.second != curPoint){            
+        else if(cuts.second != curPoint){
             curPoly = find_next_poly(visited_polys, cuts.second, row);
             if(nullptr == curPoly){
                 #ifdef DEBUG
@@ -165,6 +179,11 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
             }
             curPoint = cuts.second;            
         }
+        #ifdef DEBUG
+        else{
+            throw("None of the cuts agrees with curPoint. This should not happen.")
+        }
+        #endif
     }
     return curPoint;
 }

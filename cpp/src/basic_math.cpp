@@ -54,10 +54,10 @@ Matrix Matrix::operator*(const Matrix &other) const {
     }
     #endif
     Matrix result(this->_rows, other._cols);
-    for (uint i = 0; i < this->_rows; i++) {
-        for (uint j = 0; j < other._cols; j++) {
+    for (uint32_t i = 0; i < this->_rows; i++) {
+        for (uint32_t j = 0; j < other._cols; j++) {
             double sum = 0;
-            for (uint k = 0; k < this->_cols; k++) {
+            for (uint32_t k = 0; k < this->_cols; k++) {
                 sum += this->_data[i * this->_cols + k] * other._data[k * other._cols + j];
             }
             result._data[i * result._cols + j] = sum;
@@ -69,8 +69,8 @@ Matrix Matrix::operator*(const Matrix &other) const {
 Matrix Matrix::operator*(double t) const
 {
     Matrix result(this->rows(), this->cols());
-    for (uint i = 0; i < this->rows(); i++) {
-        for (uint j = 0; j < this->cols(); j++) {
+    for (uint32_t i = 0; i < this->rows(); i++) {
+        for (uint32_t j = 0; j < this->cols(); j++) {
             result._data[i * result.cols() + j] = this->_data[i * this->cols() + j] * t;
         }
     }
@@ -93,8 +93,8 @@ Matrix Matrix::operator+(const Matrix &other) const
     }
     #endif
     Matrix result(this->rows(), other.cols());
-    for (uint i = 0; i < this->rows(); i++) {
-        for (uint j = 0; j < other.cols(); j++) {
+    for (uint32_t i = 0; i < this->rows(); i++) {
+        for (uint32_t j = 0; j < other.cols(); j++) {
             result._data[i * result.cols() + j] = this->_data[i * this->cols() + j] + other._data[i * other.cols() + j];
         }
     }
@@ -110,8 +110,8 @@ Matrix Matrix::operator-(const Matrix &other) const
     }
     #endif
     Matrix result(this->rows(), other.cols());
-    for (uint i = 0; i < this->rows(); i++) {
-        for (uint j = 0; j < other.cols(); j++) {
+    for (uint32_t i = 0; i < this->rows(); i++) {
+        for (uint32_t j = 0; j < other.cols(); j++) {
             result._data[i * result.cols() + j] = this->_data[i * this->cols() + j] - other._data[i * other.cols() + j];
         }
     }
@@ -137,8 +137,8 @@ bool Matrix::operator==(const Matrix &other) const
     if (this->cols() != other.cols() || this->rows() != other.rows()) {
         return false;
     }
-    for (uint i = 0; i < this->rows(); i++) {
-        for (uint j = 0; j < other.cols(); j++) {
+    for (uint32_t i = 0; i < this->rows(); i++) {
+        for (uint32_t j = 0; j < other.cols(); j++) {
             if (fabs(this->_data[i * this->cols() + j] - other._data[i * other.cols() + j]) > PRECISION) {
                 return false;
             }
@@ -195,9 +195,9 @@ affine_linear::affine_linear(const Matrix &W,const Vector &b) : W(W), b(b)
         throw std::invalid_argument(oss.str());
     }
     //check that neither W nor b contain invalid values
-    for(uint i = 0; i < W.rows(); i++)
+    for(uint32_t i = 0; i < W.rows(); i++)
     {
-        for(uint j = 0; j < W.cols(); j++)
+        for(uint32_t j = 0; j < W.cols(); j++)
         {
             if(std::isnan(W[i][j]) || std::isinf(W[i][j]))
             {
@@ -274,9 +274,9 @@ affine_linear::affine_linear(Matrix &&_W, Vector &&_b) : W(std::move(_W)), b(std
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
     //check that neither W nor b contain invalid values
-    for(uint i = 0; i < W.rows(); i++)
+    for(uint32_t i = 0; i < W.rows(); i++)
     {
-        for(uint j = 0; j < W.cols(); j++)
+        for(uint32_t j = 0; j < W.cols(); j++)
         {
             if(std::isnan(W[i][j]) || std::isinf(W[i][j]))
             {
@@ -299,7 +299,7 @@ Vector affine_linear::eval(const Vector &v) const
 double affine_linear::eval(const Vector& v, int row) const
 {
     double sum = 0;
-    for(uint i = 0; i < v.rows(); i++)
+    for(uint32_t i = 0; i < v.rows(); i++)
     {
         sum += W[row][i] * v[i];
     }
