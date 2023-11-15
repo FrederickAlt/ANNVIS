@@ -1,10 +1,10 @@
-#ifdef DEBUG
+#if DEBUG>=1
 #include "plotter.h"
 #include <cmath>
 #include <unordered_map>
 #include "geometry.h"
 
-void LinePlotter::updateTransform()
+void PolyPlotter::updateTransform()
 {
     double x_min = std::numeric_limits<double>::max();
     double x_max = std::numeric_limits<double>::min();
@@ -50,7 +50,7 @@ void LinePlotter::updateTransform()
     trans.translate.second = -y_min * trans.scale.second + height * .05;
 }
 
-LinePlotter::LinePlotter(unsigned int width, unsigned int height)
+PolyPlotter::PolyPlotter(unsigned int width, unsigned int height)
 {
 
     disp = XOpenDisplay(nullptr);
@@ -70,7 +70,17 @@ LinePlotter::LinePlotter(unsigned int width, unsigned int height)
     gc = XCreateGC(disp, window, 0, NULL);
 }
 
-LinePlotter::~LinePlotter() {
+void PolyPlotter::plotPolygone(const Polygone& poly)
+{
+    for(auto& line : poly.edges){
+        plotLine(*line, "black");
+    }
+    for(auto& point : poly.adj_points){
+        plotPoint(*point, "black");
+    }
+}
+
+PolyPlotter::~PolyPlotter() {
     XFreeGC(disp, gc);
     XDestroyWindow(disp, window);
     XCloseDisplay(disp);
@@ -87,26 +97,26 @@ unsigned long get_color(const std::string& color) {
         return 0x000000;
 }
 
-void LinePlotter::plotLine(const Line& line, const std::string& color) {
+void PolyPlotter::plotLine(const Line& line, const std::string& color) {
     unsigned long col = get_color(color);
 
     lines.push_back({{line.b[0],line.b[1]}, {line.v[0],line.v[1]},col});
 }
 
-void LinePlotter::plotLine(std::pair<double,double> X, std::pair<double,double> Y, const std::string &color)
+void PolyPlotter::plotLine(std::pair<double,double> X, std::pair<double,double> Y, const std::string &color)
 {
     unsigned long col = get_color(color);
     finLines.push_back({X.first, X.second, Y.first, Y.second, col});
 }
 
-void LinePlotter::plotPoint(const Point &point, const std::string& color)
+void PolyPlotter::plotPoint(const Point &point, const std::string& color)
 {
     unsigned long col = get_color(color);
     points.push_back({{point.v[0],point.v[1]},col});
 }
 
 //uses the transform to update the coordinates of all lines
-void LinePlotter::transformMembers(){
+void PolyPlotter::transformMembers(){
 
     for(auto& line : finLines){
         trans.transformLine(line);
@@ -164,7 +174,7 @@ void LinePlotter::transformMembers(){
     }
 }
 
-void LinePlotter::display() {
+void PolyPlotter::display() {
     Atom wmDeleteWindow = XInternAtom(disp, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(disp, window, &wmDeleteWindow, 1);
     XSelectInput(disp, window, ExposureMask | KeyPressMask | StructureNotifyMask);
@@ -196,12 +206,12 @@ void LinePlotter::display() {
     XUnmapWindow(disp, window);
 }
 
-void LinePlotter::drawText(int x, int y, const std::string &text) {
+void PolyPlotter::drawText(int x, int y, const std::string &text) {
     
     XDrawString(disp, window, gc, x, y, text.c_str(), text.length());
 }
 
-void LinePlotter::redraw() {
+void PolyPlotter::redraw() {
     XSetForeground(disp, gc, 0xffffff);
     XFillRectangle(disp, window, gc, 0, 0, width, height);
     updateTransform();

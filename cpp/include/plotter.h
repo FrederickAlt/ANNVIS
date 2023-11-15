@@ -1,4 +1,4 @@
-#ifdef DEBUG
+#if DEBUG>=2
 #ifndef LINE_PLOTTER_H
 #define LINE_PLOTTER_H
 
@@ -11,6 +11,7 @@
 
 struct Line;
 struct Point;
+struct Polygone;
 
 struct finiteLine{
     double x1;
@@ -44,7 +45,7 @@ struct transform{
 
 };
 
-class LinePlotter {
+class PolyPlotter {
 private:
     std::deque<finiteLine> finLines;
     std::deque<infiniteLine> lines;
@@ -60,8 +61,9 @@ private:
     void updateTransform();    
 
 public:
-    ~LinePlotter();
-    LinePlotter(unsigned int width, unsigned int height);
+    ~PolyPlotter();
+    PolyPlotter(unsigned int width, unsigned int height);
+    void plotPolygone(const Polygone& poly);
     void drawText(int x, int y, const std::string &text);
     void plotLine(const Line& line, const std::string& color);
     void plotLine(std::pair<double,double> X, std::pair<double,double> Y, const std::string& color);

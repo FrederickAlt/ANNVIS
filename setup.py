@@ -2,14 +2,20 @@ import sys
 import os
 from setuptools import setup, Extension
 
-DEBUG_MODE = False
+DEBUG_LEVEL = 0
 WARNINGS = True
 #up to which accuracy doubles are considered the same
 PRECISION = 1e-12
 
 if '--debug' in sys.argv:
-    DEBUG_MODE = True
-    sys.argv.remove('--debug')
+    idx = sys.argv.index('--debug')
+    if len(sys.argv) > idx + 1:
+        DEBUG_LEVEL = int(sys.argv[idx + 1])
+    else:
+        print("No debug level specified, defaulting to 0")
+        DEBUG_LEVEL = 0
+    sys.argv.pop(idx)
+    sys.argv.pop(idx) #pop --debug and the level
 if '--noWarnings' in sys.argv:
     WARNINGS = False
     sys.argv.remove('--noWarnings')
@@ -24,8 +30,8 @@ flags = ['-std=c++20', '-Wno-reorder']
 macros = [("PRECISION",PRECISION)]
 libraries = []
 
-if DEBUG_MODE:
-    macros.append(('DEBUG', 1))  # Define DEBUG in debug mode
+if DEBUG_LEVEL:
+    macros.append(('DEBUG', DEBUG_LEVEL))  # Define DEBUG in debug mode
     flags.append('-g')  # Append debug symbols
     flags.append('-O0')  # Disable optimizations
     flags += ['-fno-inline', '-fno-inline-small-functions', '-fno-inline-functions']  # Enable sanitizers

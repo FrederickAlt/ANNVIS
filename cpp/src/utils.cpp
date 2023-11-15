@@ -78,7 +78,7 @@ bool evaluates_to_zero(Polygone* poly, int row){
     }
     if (signum(max) != signum(min) or max==0 or min == 0)
         return true;
-    #ifdef DEBUG
+    #if DEBUG==2
     if(max > 1e10 or min < -1e10)
         throw std::runtime_error("evaluates_to_zero: max or min is too big");
     #endif
@@ -114,14 +114,14 @@ WHILE_START:
         }
         if (signum(max) != signum(min) or max ==0 or min ==0)
         {
-            #ifdef DEBUG
+            #if DEBUG==2
             std::cout << "found starting poly with: (min,max)=(" << min << "," << max << ")"<< std::endl;
             #endif
             return cur_poly;
         }
         
         auto chosen_point = (min > 0) ? pmin_point : pmax_point;
-        #ifdef DEBUG
+        #if DEBUG==2
         if(chosen_point == nullptr)
             throw std::runtime_error("chosen_point is invalid");
         #endif

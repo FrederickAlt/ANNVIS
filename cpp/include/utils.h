@@ -19,7 +19,7 @@ class list : public std::list<T> {
 public:
     using std::list<T>::list;
 
-    #ifdef DEBUG
+    #if DEBUG==2
     void push_back(const T& value) {
         // If T is a pointer type, check if it's not null before insertion
         if constexpr (std::is_pointer_v<T>) {
@@ -69,7 +69,7 @@ class deque : public std::deque<T> {
 public:
     using std::deque<T>::deque; 
 
-    #ifdef DEBUG
+    #if DEBUG==2
     void push_back(const T& value) {
         // If T is a pointer type, check if it's not null before insertion
         if constexpr (std::is_pointer_v<T>) {

@@ -21,7 +21,7 @@ Matrix::Matrix(size_t rows, size_t cols, double* buf)
 
 Matrix::Matrix(size_t rows, size_t cols, std::initializer_list<double> values) 
     : _data(std::make_unique<double[]>(rows * cols)), _rows(rows), _cols(cols) {
-    #ifdef DEBUG
+    #if DEBUG==2
     if (values.size() != _rows * _cols) {
         throw std::invalid_argument("Initializer list size does not match matrix dimensions.");
     }
@@ -48,7 +48,7 @@ const std::size_t Matrix::rows() const { return _rows; }
 const std::size_t Matrix::cols() const { return _cols; }
 
 Matrix Matrix::operator*(const Matrix &other) const {
-    #ifdef DEBUG
+    #if DEBUG==2
     if (this->_cols != other._rows) {
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
@@ -87,7 +87,7 @@ affine_linear Matrix::operator*(const affine_linear &other) const
 
 Matrix Matrix::operator+(const Matrix &other) const
 {
-    #ifdef DEBUG
+    #if DEBUG==2
     if (this->cols() != other.cols() || this->rows() != other.rows()) {
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
@@ -104,7 +104,7 @@ Matrix Matrix::operator+(const Matrix &other) const
 
 Matrix Matrix::operator-(const Matrix &other) const
 {
-    #ifdef DEBUG
+    #if DEBUG==2
     if (this->cols() != other.cols() || this->rows() != other.rows()) {
         throw std::invalid_argument("Matrix dimensions do not match.");
     }
@@ -119,7 +119,7 @@ Matrix Matrix::operator-(const Matrix &other) const
 }
 
 double* Matrix::operator[](size_t i) const {
-    #ifdef DEBUG
+    #if DEBUG==2
     if (i >= this->rows()) {
         throw std::invalid_argument("Index out of bounds.");
     }
@@ -162,7 +162,7 @@ Vector::Vector(std::initializer_list<double> values) : Matrix(values.size(), 1, 
 
 Vector::Vector(Matrix&& matrix) : Matrix(std::move(matrix))
 {
-    #ifdef DEBUG
+    #if DEBUG==2
     if(matrix.cols() != 1)
     {
         throw std::invalid_argument("Vector cols larger than 1.");
@@ -187,7 +187,7 @@ double& Vector::operator[](size_t i)
 
 affine_linear::affine_linear(const Matrix &W,const Vector &b) : W(W), b(b)
 {
-    #ifdef DEBUG
+    #if DEBUG==2
     if(W.rows() != b.rows())
     {
         std::ostringstream oss;
@@ -249,7 +249,7 @@ Line* affine_linear::find_level_set(int i) const
         c[1] = 0;
     }
 
-    #ifdef DEBUG
+    #if DEBUG==2
     if(std::isnan(v[0]) || std::isnan(v[1]) || std::isnan(c[0]) || std::isnan(c[1]) || 
        std::isinf(v[0]) || std::isinf(v[1]) || std::isinf(c[0]) || std::isinf(c[1]))
   
@@ -268,7 +268,7 @@ bool affine_linear::operator!=(const affine_linear &other) const
 
 affine_linear::affine_linear(Matrix &&_W, Vector &&_b) : W(std::move(_W)), b(std::move(_b))
 {
-    #ifdef DEBUG
+    #if DEBUG==2
     if(W.rows() != b.rows())
     {
         throw std::invalid_argument("Matrix dimensions do not match.");
