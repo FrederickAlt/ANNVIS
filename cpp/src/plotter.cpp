@@ -1,4 +1,4 @@
-#ifdef Debug
+#ifdef DEBUG
 #include "plotter.h"
 #include <cmath>
 #include <unordered_map>

@@ -1,3 +1,4 @@
+#ifdef DEBUG
 #ifndef LINE_PLOTTER_H
 #define LINE_PLOTTER_H
 
@@ -71,3 +72,4 @@ public:
 };
 
 #endif // LINE_PLOTTER_H
+#endif
