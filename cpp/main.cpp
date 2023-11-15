@@ -129,7 +129,7 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
                 //We intersected the polygone only in one point, search for the next neighbor of this point or stop if non is left
                 #ifdef DEBUG
                 if(curPoint != nullptr and curPoint != cuts.first)
-                    throw("Polygone only cut in a single point but the point is not the curPoint.") 
+                    throw("Polygone only cut in a single point but the point is not the curPoint.");
                 #endif
                 curPoly = find_next_poly(visited_polys, cuts.first, row);
                 if(nullptr == curPoly){
@@ -181,7 +181,7 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
         }
         #ifdef DEBUG
         else{
-            throw("None of the cuts agrees with curPoint. This should not happen.")
+            throw("None of the cuts agrees with curPoint. This should not happen.");
         }
         #endif
     }
