@@ -115,6 +115,9 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
         std::cout << "----------------------------cut_polygone end------------------------" << std::endl;
         if(!cuts.second)
             std::cout << "cuts.second is nullptr: "<< std::endl;
+
+        if(curPoint and curPoint != cuts.first and curPoint != cuts.second)
+            throw std::invalid_argument("curPoint is not equal to any of the cuts");
         #endif
         
         if(created_polys.second != nullptr){

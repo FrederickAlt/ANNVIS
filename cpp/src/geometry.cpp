@@ -229,7 +229,7 @@ std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_wi
         }
         visited_points.push_back_unique(edge->points.fuzzy_get(t_edge));
         visited_edges.push_back_unique(edge);
-        #ifndef DEBUG
+        #if DEBUG ==0
         if (visited_edges.size() == 2)
             break;
         #else
