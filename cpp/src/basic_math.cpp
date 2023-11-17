@@ -11,6 +11,13 @@ extern deque<Line> lines;
 
 Matrix::Matrix() : _data(nullptr), _rows(0), _cols(0) {}
 
+Matrix::~Matrix()
+{
+    _data.reset();
+    _rows = 0;
+    _cols = 0;
+}
+
 Matrix::Matrix(size_t rows, size_t cols) 
     : _data(std::make_unique<double[]>(rows * cols)), _rows(rows), _cols(cols) {}
 
@@ -76,7 +83,6 @@ Matrix Matrix::operator*(double t) const
     }
     return result;
 }
-
 
 affine_linear Matrix::operator*(const affine_linear &other) const
 {
@@ -186,6 +192,18 @@ bool Matrix::operator>(const double val) const
     for (uint32_t i = 0; i < this->rows(); i++) {
         for (uint32_t j = 0; j < this->cols(); j++) {
             if (this->_data[i * this->cols() + j] <= val) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool Matrix::bounded_by(const double val) const
+{
+    for (uint32_t i = 0; i < this->rows(); i++) {
+        for (uint32_t j = 0; j < this->cols(); j++) {
+            if (this->_data[i * this->cols() + j] < -val || this->_data[i * this->cols() + j] > val) {
                 return false;
             }
         }

@@ -20,7 +20,8 @@ Vector Neural_Network::transition(int layer, Vector input) const
 }
 
 
-Neural_Network::Neural_Network(int32_t num_arrays, int32_t **shapes, double **buffers)
+Neural_Network::Neural_Network(int32_t num_arrays, int32_t **shapes, double **buffers) :
+    matrices(std::make_unique<Matrix[]>(num_arrays / 2)), biases(std::make_unique<Vector[]>(num_arrays / 2)), num_layers(0)
 {
     #ifdef DEBUG
     if(num_arrays % 2 != 0){
@@ -28,46 +29,34 @@ Neural_Network::Neural_Network(int32_t num_arrays, int32_t **shapes, double **bu
     }
     #endif
 
-    num_layers = num_arrays / 2;
-
-    matrices = new Matrix[num_layers];
-    biases = new Vector[num_layers];
-
     for (int i = 0; i < num_arrays; i += 2)
     {
-        matrices[i / 2] = std::move(Matrix(shapes[i][0], shapes[i][1], buffers[i]));
-        biases[i / 2] = std::move(Vector(shapes[i + 1][0], buffers[i + 1]));
-    }
-}
-
-Neural_Network::~Neural_Network()
-{
-    if(matrices){
-        delete[] matrices;
-        matrices = nullptr;
-    }
-    if(biases)
-    {
-        delete[] biases;
-        biases = nullptr;
+        matrices[i / 2] = Matrix(shapes[i][0], shapes[i][1], buffers[i]);
+        biases[i / 2] = Vector(shapes[i + 1][0], buffers[i + 1]);
     }
 }
 
 Vector Neural_Network::evaluate(Vector input) const
 {
-    return transition(num_layers,evaluate(input, num_layers-1));
+    return transition(num_layers,evaluate(input, num_layers-1,true));
 }
 
-Vector Neural_Network::evaluate(Vector input, int out_layer) const
+Vector Neural_Network::evaluate(Vector input, int out_layer,bool preact) const
 {
     for(int layer = 0; layer < out_layer; layer++){
         input = transition(layer, input);
-        input = relu(input);
+        if(!preact)
+            input = relu(input);
+        else if(layer != out_layer-1)
+            input = relu(input);
     }
-    for(size_t row = 0; row < input.rows(); row++){
-        if(input[row] < 0){
-            throw std::runtime_error("Negative value in output layer");
+    #if DEBUG>0
+    if(!preact)
+        for(size_t row = 0; row < input.rows(); row++){
+            if(input[row] < 0){
+                throw std::runtime_error("Negative value " + std::to_string(input[row]) + " in post activations");
+            }
         }
-    }
+    #endif
     return input;
 }

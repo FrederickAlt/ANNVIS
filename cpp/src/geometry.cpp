@@ -80,7 +80,7 @@ bool pointOnLine(const Point& point, const Line& line) {
 }
 
 #if DEBUG==2
-void validityCheck(){
+void validityCheck(int row){
     for(auto& poly : polygones){
         for(auto& point : poly.adj_points){
             if(!point->member_polygones.contains(&poly))
@@ -115,6 +115,27 @@ void validityCheck(){
             const Point& point = *pair.second;
             if(!pointOnLine(point, line))
                 throw std::runtime_error("validitycheck failed: point belongs to line but doesn't lie on it");
+        }
+    }
+
+    //check that the polys are either positive or negative but not both    
+    for(auto& poly : polygones)
+    for(int i = 0; i < row; i++){
+        bool positive=false,negative=false;
+        for(auto& corner : poly.adj_points){
+            double val = poly.L.eval(corner->v)[i];
+            if(val < -PRECISION)
+                negative = true;
+            else if(val > PRECISION)
+                positive = true;
+        }
+        if(positive && negative){
+            std::cout << "polygone corners evaluted to: " << std::endl;
+            for(auto& corner : poly.adj_points){
+                std::cout << poly.L.eval(corner->v)[i] << std::endl;
+            }
+            std:: cout << "on row " << i << std::endl;
+            throw std::runtime_error("validitycheck failed : polygone is both positive and negative");
         }
     }
 }
@@ -261,7 +282,7 @@ std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_wi
     return {{visited_points[0], visited_points[1]}, {visited_edges[0], visited_edges[1]}};
 }
 
-std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*poly2cut, Line*l)
+std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*poly2cut, Line* l, int row)
 {    
     status s;
     
@@ -368,7 +389,7 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
         //replace the old polygone
         new (poly2cut) Polygone(poly2cut->L, std::move(new_edges), std::move(new_adj_points));
 
-        #if DEBUG>=1
+        #if DEBUG>=1        
         if(plot){   
         for(auto it = poly2cut->edges.begin(); it != poly2cut->edges.end(); it++){
             lp.plotLine(**it, black);
@@ -386,7 +407,7 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
         }
         lp.display();
         }
-        validityCheck();        
+        validityCheck(row);        
         #endif     
 
         return std::make_pair(intersect_p, std::make_pair(poly2cut, pnewPoly));

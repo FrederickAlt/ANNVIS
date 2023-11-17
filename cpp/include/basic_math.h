@@ -24,6 +24,7 @@ class Matrix
     Matrix operator-(const Matrix& other) const;
     
     Matrix();
+    ~Matrix();
     Matrix(size_t rows, size_t cols);
     Matrix(size_t rows, size_t cols, double* buf);
     Matrix(size_t rows, size_t cols, std::initializer_list<double> values);
@@ -39,6 +40,7 @@ class Matrix
     bool operator!=(const double val) const;
     bool operator<(const double val) const;
     bool operator>(const double val) const;
+    bool bounded_by(const double val) const;
 };
 
 class Vector : public Matrix {

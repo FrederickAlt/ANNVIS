@@ -22,46 +22,108 @@ deque<Line> lines;
 deque<Point> points;
 deque<Polygone> polygones;
 
-//This updates the affine linear functions after polygone creation is done
-void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias, int layer){
-    for(Polygone& p : polygones){
-        int ambiguous_rows = rows;
-        
-        for(auto corner : p.adj_points){
-            Vector hidden_values = p.L * corner->v;
-            for (int i = 0; i < rows; i++){
-                if(hidden_values [i] < PRECISION){
-                    p.L.W.zero_out_row(i);
-                    p.L.b[i] = 0;
+#if DEBUG==2
+void compare_to_neural_net(Polygone& p,int layer, int row=-1, bool preact=false){
+    for(auto& point : p.adj_points){            
+            if(row>=0){
+                double target = nn.evaluate(point->v, layer,preact)[row];
+                if(fabs(p.L.eval(point->v,row) - target) > PRECISION){
+                    throw std::invalid_argument("approximation is wrong, target: " + std::to_string(target) + " actual: " + std::to_string(p.L.eval(point->v,0)));
                 }
-                else if(hidden_values [i] > -PRECISION and hidden_values [i] < PRECISION)
-                    continue;
-                ambiguous_rows--;
             }
-            if (ambiguous_rows == 0)
-                break;
+            else
+            {
+                Vector target = nn.evaluate(point->v, layer,preact);
+                Vector approx = p.L.eval(point->v);
+                if(!(approx - target).bounded_by(PRECISION)){
+                    throw std::invalid_argument("approximation is wrong");
+                }
+            }
         }
+}
+#endif
 
-        if(ambiguous_rows > 0)
-            throw std::runtime_error("Affline Linear could not be reconstructed from corner points.");
+//This updates the affine linear functions after polygone creation is done
+void update_affine_linears(int** shapes, double** buf, int layer){
+    int rows = shapes[layer*2][0];
+    int next_rows = shapes[(layer+1)*2][0];
+    int next_cols = shapes[(layer+1)*2][1];
+    Matrix nextWeights(next_rows, next_cols, buf[(layer+1)*2]);
+    Vector nextBias(next_cols, buf[(layer+1)*2+1]);
+
+    for(Polygone& p : polygones){
+
+        for(int row = 0; row < rows; row++){
+            for(auto& corner : p.adj_points){
+                double val = p.L.eval(corner->v,row);
+                //not sufficient to determine weither poly is positive or negative
+                if(-PRECISION < val and val < PRECISION){
+                    continue;
+                }                
+                else if(val < -PRECISION){
+                    p.L.W.zero_out_row(row);
+                    p.L.b[row] = 0;
+                }
+                goto UNAMBIGUOUS;
+            }
+            std::cout << "corners evaluated to: " << std::endl;
+            for(auto corner : p.adj_points){
+                std::cout << p.L.eval(corner->v,row) << std::endl;
+            }
+            //this is close to impossible and will only happen if there are polys with the size of PRECISION
+            throw std::runtime_error("Affline Linear could not be constructed from corner point values.");
+            UNAMBIGUOUS:;
+            #if DEBUG>=1
+            for(auto& corner : p.adj_points){
+                if(p.L.eval(corner->v,row) < -PRECISION){
+                    std::cout << "Corners evaluated to: " << std::endl;
+                    lp.plotPolygone(p,black);                    
+                    for(auto& corner2 : p.adj_points){
+                        std::cout << p.L.eval(corner2->v,row);
+                        if(corner2 == corner){
+                            std::cout << " <-";
+                            lp.plotPoint(*corner2,red);
+                        }
+                        std::cout << std::endl;
+                    }
+                    lp.display();
+                    throw std::runtime_error("Affline Linear evaluated to negative.");      
+                }
+            }
+            #endif
+        }
+        #if DEBUG>= 2
+        //check that the corners evaluate correctly        
+        try{
+            compare_to_neural_net(p,layer+1);
+        }
+        catch(std::invalid_argument& e){
+            for(auto& corner : p.adj_points){
+                Vector target = nn.evaluate(corner->v, layer+1,false);
+                Vector approx = p.L.eval(corner->v);
+                for(int row = 0; row < rows; row++){
+                    if(fabs(target[row] - approx[row]) > PRECISION)
+                        std::cout << "row " << row << " - target: " << target[row] << " actual: " << approx[row] << std::endl;
+                }
+            }
+            lp.plotPolygone(p,black);
+            lp.display();            
+            throw e;
+        }
+        std::cout << "post approximation is correct" << std::endl;
+        #endif
         
         p.L = nextWeights * p.L + nextBias;
 
+        //also extremely unlikely but would also need special handling in the algorithm so just throw
         if(p.L.W == 0){
             throw std::invalid_argument("Matrix is zero");
         }
-
-        #if DEBUG>1
+        #if DEBUG>= 2
         //check that the corners evaluate correctly        
-        for(auto& point : p.adj_points){
-            double target = nn.evaluate(point->v, layer)[0];
-            if(fabs(p.L.eval(point->v,0) - target) > PRECISION){
-                throw std::invalid_argument("approximation is wrong, target: " + std::to_string(target) + " actual: " + std::to_string(p.L.eval(point->v,0)));
-            }
-        }
-        std::cout << "approximation is correct" << std::endl;
+        // compare_to_neural_net(p,layer+1,-1,true);
+        // std::cout << "pre approximation is correct" << std::endl;
         #endif
-
     }
 }
 
@@ -90,9 +152,22 @@ bool evaluates_to_zero(const affine_linear& L, const Line& l, int row){
     }
     return true;
 }
+
+bool evaluates_to_zero(const Line& l, int row, int layer){
+    for(int t = -10; t <= 10; t++){
+        Vector v = l.eval(t);
+        double res = nn.evaluate(v,layer)[row];
+        if(fabs(res) > PRECISION)
+        {
+            std::cout << "neural net evaluated to " << res << std::endl;
+            return false;
+        }
+    }
+    return true;
+}
 #endif
 
-Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygone*>* visited_polys_param = nullptr){
+Point* marching_front(Point* originPoint, Polygone* start, int row, int layer, deque<Polygone*>* visited_polys_param = nullptr){
 
     //we need those for the edgecase where we intersect a polygone in one point only to remember the polygones 
     //from previous iterations that also lie next to the current originPoint
@@ -116,6 +191,9 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
             std::cout << "found new line" << std::endl;
             if(!evaluates_to_zero(curPoly->L,*curLine, row)){
                 throw std::invalid_argument("line does not evaluate to zero");
+            }
+            if(!evaluates_to_zero(*curLine,row,layer)){
+                throw std::invalid_argument("line does not evaluate to zero on target");
             }
             #endif
         }
@@ -145,11 +223,37 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
             throw std::invalid_argument("polygone does not evaluate to zero");
         }
         #endif
-        auto [cuts,created_polys] = cut_polygone(curPoly, curLine);
+        auto [cuts,created_polys] = cut_polygone(curPoly, curLine, row);
         #if DEBUG==2
         std::cout << "----------------------------cut_polygone end------------------------" << std::endl;
         if(!cuts.second)
             std::cout << "cuts.second is nullptr: "<< std::endl;
+        
+        //check that the polys are either positive or negative but not both
+        bool positive=false,negative=false;
+        for(auto& corner : created_polys.first->adj_points){
+            double val = created_polys.first->L.eval(corner->v)[row];
+            if(val < -PRECISION)
+                negative = true;
+            else if(val > PRECISION)
+                positive = true;
+        }
+        if(positive && negative){
+            throw std::runtime_error("polygone is both positive and negative");
+        }
+        if(created_polys.second){
+            positive=false,negative=false;
+            for(auto& corner : created_polys.second->adj_points){
+                double val = created_polys.second->L.eval(corner->v)[row];
+                if(val < -PRECISION)
+                    negative = true;
+                else if(val > PRECISION)
+                    positive = true;
+            }
+            if(positive && negative){
+                throw std::runtime_error("polygone is both positive and negative");
+            }
+        }
 
         if(curPoint and curPoint != cuts.first and curPoint != cuts.second){
             for(auto poly : curPoint->member_polygones){
@@ -169,6 +273,7 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
         if((cuts.first and !pointOnLine(cuts.first->v, *curLine)) or (cuts.second and !pointOnLine(cuts.second->v, *curLine))){
             throw std::invalid_argument("cuts are not on the line");
         }
+
         #endif
         
         if(created_polys.second != nullptr){
@@ -208,7 +313,7 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
             #if DEBUG==2
                 std::cout << "starting marching front at second cut" <<  std::endl;
             #endif
-            originPoint = marching_front(cuts.second, nextPoly, row, &visited_polys);
+            originPoint = marching_front(cuts.second, nextPoly, row, layer, &visited_polys);
             #if DEBUG==2
                 std::cout << "continouing marching front at first cut" << std::endl;
             #endif
@@ -256,8 +361,8 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
     return curPoint;
 }
 
-void marching_front(auto start, int row){
-    marching_front(nullptr, start, row);
+void marching_front(auto start, int row, int layer){
+    marching_front(nullptr, start, row, layer);
 }
 
 extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buffers, double x_min, double x_max, double y_min, double y_max) {
@@ -270,7 +375,6 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
     lines.clear();
     points.clear();
     polygones.clear();
-
     if (num_arrays < 4) {
         std::cout << "num_arrays must be at least 4 to represent a valid neural Network" << std::endl;
         return -1;
@@ -308,13 +412,17 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
             }
             std::cout << "----------------------marching front start------------------------" << std::endl;
             #endif
-            marching_front(start,row);
+            marching_front(start,row,h+1);
             #if DEBUG==2
             std::cout << "----------------------marching front end------------------------" << std::endl;
             #endif
         }
-        if(h < num_arrays-2)
-            update_affine_linears(shapes[h*2][0], Matrix(shapes[(h+1)*2][0],shapes[(h+1)*2][1],buffers[(h+1)*2]), Vector(shapes[(h+1)*2 + 1][0],buffers[(h+1)*2+1]),h);
+        if(h < num_arrays-2){
+            #if DEBUG>=1
+            std::cout << "updating affine linear functions" << std::endl;
+            #endif
+            update_affine_linears(shapes, buffers,h);
+        }
 
         std::cout << "finished layer " << h+1 << std::endl;
         std::cout << "number of polygones: " << polygones.size() << std::endl;
