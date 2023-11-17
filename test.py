@@ -4,7 +4,7 @@ import numpy as np
 from neuralNet import Net
 from matplotlib import pyplot as plt
 
-net = Net(50,3)
+net = Net(25,3)
 
 # Load the shared library (replace 'my_c_library' with your actual library name)
 my_library = ctypes.CDLL('./test.cpython-311-x86_64-linux-gnu.so')

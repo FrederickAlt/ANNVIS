@@ -287,6 +287,40 @@ affine_linear affine_linear::operator+(const Vector &other)
     return affine_linear(W, b + other);
 }
 
+bool affine_linear::matches(const affine_linear &other, int row) const
+{
+    if(row < 0){
+        for(uint32_t i = 0; i < W.rows(); i++)
+        {
+            for(uint32_t j = 0; j < W.cols(); j++)
+            {
+                if(fabs(W[i][j] - other.W[i][j]) > PRECISION)
+                {
+                    return false;
+                }
+            }
+            if(fabs(b[i] - other.b[i]) > PRECISION)
+            {
+                return false;
+            }
+        }        
+    }
+    else{
+        for(uint32_t j = 0; j < W.cols(); j++)
+        {
+            if(fabs(W[row][j] - other.W[row][j]) > PRECISION)
+            {
+                return false;
+            }
+        }
+        if(fabs(b[row] - other.b[row]) > PRECISION)
+        {
+            return false;
+        }        
+    }
+    return true;
+}
+
 // find the level sets of the components of the affine linear function f(x) = Wx + b
 Line* affine_linear::find_level_set(int i) const
 {    
@@ -320,10 +354,6 @@ Line* affine_linear::find_level_set(int i) const
     return &lines.back();
 }
 
-bool affine_linear::operator!=(const affine_linear &other) const
-{
-    return !(*this == other);
-}
 
 affine_linear::affine_linear(Matrix &&_W, Vector &&_b) : W(std::move(_W)), b(std::move(_b))
 {
@@ -363,9 +393,4 @@ double affine_linear::eval(const Vector& v, int row) const
         sum += W[row][i] * v[i];
     }
     return sum + b[row];
-}
-
-bool affine_linear::operator==(const affine_linear &other) const
-{
-    return W == other.W && b == other.b;
 }

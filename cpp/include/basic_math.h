@@ -69,8 +69,7 @@ class affine_linear{
     affine_linear(Matrix&& W, Vector&& b);
     Vector operator*(const Vector& other) const;
     affine_linear operator+(const Vector& other);
-    bool operator==(const affine_linear& other) const;
-    bool operator!=(const affine_linear& other) const;
+    bool matches(const affine_linear& other, int row=-1) const;
     Line* find_level_set(int i) const;
     double eval(const Vector& v, int row) const;
     Vector eval(const Vector& v) const;

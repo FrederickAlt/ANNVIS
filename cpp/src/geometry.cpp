@@ -130,7 +130,7 @@ void validityCheck(int row){
                 positive = true;
         }
         if(positive && negative){
-            std::cout << "polygone corners evaluted to: " << std::endl;
+            std::cout << "polygone corners evaluated to: " << std::endl;
             for(auto& corner : poly.adj_points){
                 std::cout << poly.L.eval(corner->v)[i] << std::endl;
             }
@@ -407,7 +407,7 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
         }
         lp.display();
         }
-        validityCheck(row);        
+        validityCheck(row);
         #endif     
 
         return std::make_pair(intersect_p, std::make_pair(poly2cut, pnewPoly));

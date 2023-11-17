@@ -50,13 +50,5 @@ Vector Neural_Network::evaluate(Vector input, int out_layer,bool preact) const
         else if(layer != out_layer-1)
             input = relu(input);
     }
-    #if DEBUG>0
-    if(!preact)
-        for(size_t row = 0; row < input.rows(); row++){
-            if(input[row] < 0){
-                throw std::runtime_error("Negative value " + std::to_string(input[row]) + " in post activations");
-            }
-        }
-    #endif
     return input;
 }

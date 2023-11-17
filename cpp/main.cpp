@@ -118,16 +118,31 @@ void update_affine_linears(int** shapes, double** buf, int layer){
         //also extremely unlikely but would also need special handling in the algorithm so just throw
         if(p.L.W == 0){
             throw std::invalid_argument("Matrix is zero");
-        }
+        }        
         #if DEBUG>= 2
         //check that the corners evaluate correctly        
-        // compare_to_neural_net(p,layer+1,-1,true);
-        // std::cout << "pre approximation is correct" << std::endl;
-        #endif
+        try{
+            compare_to_neural_net(p,layer+2, -1,true);
+        }
+        catch(std::invalid_argument& e){
+            for(auto& corner : p.adj_points){
+                Vector target = nn.evaluate(corner->v, layer+2,true);
+                Vector approx = p.L.eval(corner->v);
+                for(int row = 0; row < rows; row++){
+                    if(fabs(target[row] - approx[row]) > PRECISION)
+                        std::cout << "row " << row << " - target: " << target[row] << " actual: " << approx[row] << std::endl;
+                }
+            }
+            lp.plotPolygone(p,black);
+            lp.display();            
+            throw e;
+        }
+        std::cout << "pre approximation is correct" << std::endl;
+        #endif        
     }
 }
 
-//find next polygone for the marching front algorithm
+//find next polygone for the marching front algorithm that contains the origin point
 Polygone* find_next_poly(deque<Polygone*>& visited_polys, Point* originPoint, int row){
     for(auto p : originPoint->member_polygones){
         if(visited_polys.contains(p))
@@ -156,7 +171,7 @@ bool evaluates_to_zero(const affine_linear& L, const Line& l, int row){
 bool evaluates_to_zero(const Line& l, int row, int layer){
     for(int t = -10; t <= 10; t++){
         Vector v = l.eval(t);
-        double res = nn.evaluate(v,layer)[row];
+        double res = nn.evaluate(v,layer,true)[row];
         if(fabs(res) > PRECISION)
         {
             std::cout << "neural net evaluated to " << res << std::endl;
@@ -167,24 +182,21 @@ bool evaluates_to_zero(const Line& l, int row, int layer){
 }
 #endif
 
-Point* marching_front(Point* originPoint, Polygone* start, int row, int layer, deque<Polygone*>* visited_polys_param = nullptr){
+bool marching_front(Point* originPoint, Polygone* start, int row, int layer, deque<Polygone*>* visited_polys_param = nullptr, Line* curLine = nullptr, affine_linear* lastAffine = nullptr){
 
     //we need those for the edgecase where we intersect a polygone in one point only to remember the polygones 
     //from previous iterations that also lie next to the current originPoint
     deque<Polygone*> visited_polys;
     Polygone* curPoly = start;
-    Line* curLine = nullptr;
-    affine_linear* lastAffine = nullptr;
     Point* curPoint = originPoint;
 
     if(visited_polys_param){
         visited_polys = *visited_polys_param;
     }
 
-    while(curPoly!=nullptr){                
-
+    while(1){
         //only if we actually have a new affine linear function we have to generate a new line
-        if(lastAffine != &curPoly->L) {
+        if(!lastAffine or !lastAffine->matches(curPoly->L,row)){ 
             lastAffine = &curPoly->L;
             curLine = curPoly->L.find_level_set(row);
             #if DEBUG==2
@@ -192,11 +204,8 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, int layer, d
             if(!evaluates_to_zero(curPoly->L,*curLine, row)){
                 throw std::invalid_argument("line does not evaluate to zero");
             }
-            if(!evaluates_to_zero(*curLine,row,layer)){
-                throw std::invalid_argument("line does not evaluate to zero on target");
-            }
             #endif
-        }
+        }        
         #if DEBUG==2
         else{
             std::cout << "using old line" << std::endl;
@@ -215,9 +224,7 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, int layer, d
                 throw std::invalid_argument("curpoint is not on the line");
             }   
         }
-        #endif
 
-        #if DEBUG==2
         std::cout << "----------------------------cut_polygone start------------------------" << std::endl;
         if(!evaluates_to_zero(curPoly,row)){
             throw std::invalid_argument("polygone does not evaluate to zero");
@@ -275,7 +282,7 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, int layer, d
         }
 
         #endif
-        
+
         if(created_polys.second != nullptr){
             //we are going to move to a new point. We don't need to remeber past polygones
             //since the next point will only have the current polygone as a member
@@ -291,74 +298,46 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, int layer, d
             #if DEBUG==2
             std::cout << "staying at same point" << std::endl;
             #endif
-            visited_polys.push_back(created_polys.first);   
-            if(cuts.second == nullptr){
-                //We intersected the polygone only in one point, search for the next neighbor of this point or stop if non is left
-                #if DEBUG==2
-                if(curPoint != nullptr and curPoint != cuts.first)
-                    throw("Polygone only cut in a single point but the point is not the curPoint.");
-                #endif
-                curPoly = find_next_poly(visited_polys, cuts.first, row);
-                if(nullptr == curPoly){
-                    #if DEBUG==2
-                    std::cout << "no next poly found" << std::endl;
-                    #endif
-                    return curPoint;
-                }
-            }         
+            visited_polys.push_back(created_polys.first);               
         }
-        if(originPoint == nullptr){
-            //we are starting out and both ends need to be progressed
-            Polygone* nextPoly = find_next_poly(visited_polys, cuts.second, row);
-            #if DEBUG==2
-                std::cout << "starting marching front at second cut" <<  std::endl;
-            #endif
-            originPoint = marching_front(cuts.second, nextPoly, row, layer, &visited_polys);
-            #if DEBUG==2
-                std::cout << "continouing marching front at first cut" << std::endl;
-            #endif
-            curPoint = cuts.second;
-        }
-        else if(cuts.first == originPoint || cuts.second == originPoint){
-            //we have come back to the origin point and are done
-            #if DEBUG==2
-            std::cout << "origin point reached again" << std::endl;
-            #endif
-            return curPoint;
-        }
-        if(cuts.first != curPoint){
-            curPoly = find_next_poly(visited_polys, cuts.first, row);
-            if(nullptr == curPoly){
-                #if DEBUG==2
-                std::cout << "no next poly found" << std::endl;
-                #endif
-                return curPoint;
+
+        if(!curPoint){
+            Polygone* nextPoly = find_next_poly(visited_polys, cuts.first, row);
+            if(nextPoly){            
+                std::cout << "starting marching front at first cut" << std::endl;
+                bool finished = marching_front(cuts.first, nextPoly, row, layer, &visited_polys, curLine, lastAffine);
+                std::cout << "finished marching front at first cut" << std::endl;
+                if(finished)
+                    return true;
             }
-            #if DEBUG==2
-            std::cout << "setting curPoint to " << cuts.first << std::endl;
-            #endif
+            originPoint = cuts.first;
             curPoint = cuts.first;
         }
-        else if(cuts.second != curPoint){
-            curPoly = find_next_poly(visited_polys, cuts.second, row);
-            if(nullptr == curPoly){
-                #if DEBUG==2
-                std::cout << "no next poly found" << std::endl;
-                #endif
-                return curPoint;
-            }
-            #if DEBUG==2
-            std::cout << "setting curPoint to " << cuts.second << std::endl;
+        else if(cuts.first != curPoint){
+            #if DEBUG>1
+            if(cuts.second != curPoint)
+                throw std::invalid_argument ("None of the cuts agrees with curPoint. This should not happen.");
             #endif
-            curPoint = cuts.second;            
+            std::swap(cuts.first,cuts.second);
         }
-        #if DEBUG==2
-        else{
-            throw("None of the cuts agrees with curPoint. This should not happen.");
+        //this happens only if we had a level set that was closed, then we are done
+        if(originPoint == cuts.second)
+            return true;       
+        
+        if(cuts.second == nullptr){
+            //We intersected the polygone only in one point, search for the next neighbor of this point or stop if non is left
+            cuts.second = cuts.first;
         }
-        #endif
+    
+        curPoly = find_next_poly(visited_polys, cuts.second, row);
+        if(nullptr == curPoly){
+            #if DEBUG==2
+            std::cout << "no next poly found" << std::endl;
+            #endif
+            return false;
+        }
+        curPoint = cuts.second;
     }
-    return curPoint;
 }
 
 void marching_front(auto start, int row, int layer){
@@ -393,7 +372,7 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
 
             //find the first polygone where the affine linear function passes through 0  
             #if DEBUG>=1
-            std::cout << "searching for starting polygone" << std::endl;          
+            std::cout << "searching for starting polygone for row " << row << std::endl;          
             #endif
             auto start = find_starting_polygone(row, &polygones[0]);
             if (start == nullptr) {
