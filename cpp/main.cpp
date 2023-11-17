@@ -9,6 +9,8 @@
 #elif DEBUG>=1
 #include "plotter.h"
 extern PolyPlotter lp;
+#include "neural_network.h"
+Neural_Network nn;
 #endif
 #if DEBUG <3
 bool plot=false;
@@ -21,7 +23,7 @@ deque<Point> points;
 deque<Polygone> polygones;
 
 //This updates the affine linear functions after polygone creation is done
-void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
+void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias, int layer){
     for(Polygone& p : polygones){
         int ambiguous_rows = rows;
         
@@ -42,9 +44,21 @@ void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
         
         p.L = nextWeights * p.L + nextBias;
 
+
         if(p.L.W == 0){
             throw std::invalid_argument("Matrix is zero");
         }
+
+        #if DEBUG>1
+        //check that the corners evaluate correctly        
+        for(auto& point : p.adj_points){
+            double target = nn.evaluate(point->v, layer)[0];
+            if(fabs(p.L.eval(point->v,0) - target) > PRECISION){
+                throw std::invalid_argument("approximation is wrong");
+            }
+        }
+        #endif
+
     }
 }
 
@@ -246,6 +260,7 @@ void marching_front(auto start, int row){
 extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buffers, double x_min, double x_max, double y_min, double y_max) {
     #if DEBUG
     try{
+        nn = Neural_Network(num_arrays, shapes, buffers);
     #endif
     std::cout << "starting to generate lines" << std::endl;
     //clear all the data from the previous run
@@ -296,7 +311,7 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
             #endif
         }
         if(h < num_arrays-2)
-            update_affine_linears(shapes[h*2][0], Matrix(shapes[(h+1)*2][0],shapes[(h+1)*2][1],buffers[(h+1)*2]), Vector(shapes[(h+1)*2 + 1][0],buffers[(h+1)*2+1]));
+            update_affine_linears(shapes[h*2][0], Matrix(shapes[(h+1)*2][0],shapes[(h+1)*2][1],buffers[(h+1)*2]), Vector(shapes[(h+1)*2 + 1][0],buffers[(h+1)*2+1]),h);
 
         std::cout << "finished layer " << h+1 << std::endl;
         std::cout << "number of polygones: " << polygones.size() << std::endl;
