@@ -35,20 +35,27 @@ Neural_Network::Neural_Network(int32_t num_arrays, int32_t **shapes, double **bu
 
     for (int i = 0; i < num_arrays; i += 2)
     {
-        matrices[i / 2] = Matrix(shapes[i][0], shapes[i][1], buffers[i]);
-        biases[i / 2] = Vector(shapes[i + 1][0], buffers[i + 1]);
+        matrices[i / 2] = std::move(Matrix(shapes[i][0], shapes[i][1], buffers[i]));
+        biases[i / 2] = std::move(Vector(shapes[i + 1][0], buffers[i + 1]));
     }
 }
 
 Neural_Network::~Neural_Network()
 {
-    delete[] matrices;
-    delete[] biases;
+    if(matrices){
+        delete[] matrices;
+        matrices = nullptr;
+    }
+    if(biases)
+    {
+        delete[] biases;
+        biases = nullptr;
+    }
 }
 
 Vector Neural_Network::evaluate(Vector input) const
 {
-    return evaluate(input, num_layers);
+    return transition(num_layers,evaluate(input, num_layers-1));
 }
 
 Vector Neural_Network::evaluate(Vector input, int out_layer) const
@@ -56,6 +63,11 @@ Vector Neural_Network::evaluate(Vector input, int out_layer) const
     for(int layer = 0; layer < out_layer; layer++){
         input = transition(layer, input);
         input = relu(input);
+    }
+    for(size_t row = 0; row < input.rows(); row++){
+        if(input[row] < 0){
+            throw std::runtime_error("Negative value in output layer");
+        }
     }
     return input;
 }

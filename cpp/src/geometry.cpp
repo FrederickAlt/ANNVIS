@@ -5,7 +5,10 @@
 #if DEBUG >= 2
 #include <sstream>
 #include "plotter.h"
+#include "neural_network.h"
+
 PolyPlotter lp(1920,1080);
+extern Neural_Network nn;
 #endif
 
 extern deque<Polygone> polygones;

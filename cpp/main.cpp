@@ -41,9 +41,11 @@ void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias, int la
             if (ambiguous_rows == 0)
                 break;
         }
+
+        if(ambiguous_rows > 0)
+            throw std::runtime_error("Affline Linear could not be reconstructed from corner points.");
         
         p.L = nextWeights * p.L + nextBias;
-
 
         if(p.L.W == 0){
             throw std::invalid_argument("Matrix is zero");
@@ -54,9 +56,10 @@ void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias, int la
         for(auto& point : p.adj_points){
             double target = nn.evaluate(point->v, layer)[0];
             if(fabs(p.L.eval(point->v,0) - target) > PRECISION){
-                throw std::invalid_argument("approximation is wrong");
+                throw std::invalid_argument("approximation is wrong, target: " + std::to_string(target) + " actual: " + std::to_string(p.L.eval(point->v,0)));
             }
         }
+        std::cout << "approximation is correct" << std::endl;
         #endif
 
     }

@@ -13,7 +13,7 @@ class Neural_Network
     Vector transition(int layer_in, Vector input) const;
 public:
     Neural_Network(int32_t num_arrays, int32_t** shapes, double** buffers);
-    Neural_Network() = default;
+    Neural_Network() : matrices(nullptr), biases(nullptr), num_layers(0) {};
     ~Neural_Network();
 
     Vector evaluate(Vector input) const;
