@@ -8,6 +8,7 @@
 #define DEBUG 0
 #elif DEBUG>=1
 #include "plotter.h"
+extern PolyPlotter lp;
 #endif
 #if DEBUG <3
 bool plot=false;
@@ -27,11 +28,11 @@ void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
         for(auto corner : p.adj_points){
             Vector hidden_values = p.L * corner->v;
             for (int i = 0; i < rows; i++){
-                if(hidden_values [i] < 0){
+                if(hidden_values [i] < PRECISION){
                     p.L.W.zero_out_row(i);
                     p.L.b[i] = 0;
                 }
-                else if(hidden_values [i] == 0)
+                else if(hidden_values [i] > -PRECISION and hidden_values [i] < PRECISION)
                     continue;
                 ambiguous_rows--;
             }
@@ -39,8 +40,11 @@ void update_affine_linears(int rows, Matrix nextWeights, Vector nextBias){
                 break;
         }
         
-        //this could be optimized
         p.L = nextWeights * p.L + nextBias;
+
+        if(p.L.W == 0){
+            throw std::invalid_argument("Matrix is zero");
+        }
     }
 }
 
@@ -102,6 +106,20 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
         else{
             std::cout << "using old line" << std::endl;
         }
+        if(curPoint){
+            for(auto edge: curPoly->edges){
+                if(pointOnLine(curPoint->v,*edge)){                        
+                    goto ONLINE;
+                }
+            }            
+            throw std::invalid_argument("point is not on any of the edges of the polygone");
+        
+            ONLINE:
+
+            if(!pointOnLine(curPoint->v,*curLine)){                
+                throw std::invalid_argument("curpoint is not on the line");
+            }   
+        }
         #endif
 
         #if DEBUG==2
@@ -116,8 +134,24 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
         if(!cuts.second)
             std::cout << "cuts.second is nullptr: "<< std::endl;
 
-        if(curPoint and curPoint != cuts.first and curPoint != cuts.second)
+        if(curPoint and curPoint != cuts.first and curPoint != cuts.second){
+            for(auto poly : curPoint->member_polygones){
+                if(poly == curPoly)
+                    lp.plotPolygone(*poly, green);
+                else
+                    lp.plotPolygone(*poly, black);
+            }
+            lp.plotPoint(*cuts.first,blue);
+            lp.plotPoint(*cuts.second,blue);
+            lp.plotLine(*curLine,blue);
+            lp.plotPoint(*curPoint,red);
+            lp.display();
             throw std::invalid_argument("curPoint is not equal to any of the cuts");
+        }
+
+        if((cuts.first and !pointOnLine(cuts.first->v, *curLine)) or (cuts.second and !pointOnLine(cuts.second->v, *curLine))){
+            throw std::invalid_argument("cuts are not on the line");
+        }
         #endif
         
         if(created_polys.second != nullptr){
@@ -178,6 +212,9 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
                 #endif
                 return curPoint;
             }
+            #if DEBUG==2
+            std::cout << "setting curPoint to " << cuts.first << std::endl;
+            #endif
             curPoint = cuts.first;
         }
         else if(cuts.second != curPoint){
@@ -188,6 +225,9 @@ Point* marching_front(Point* originPoint, Polygone* start, int row, deque<Polygo
                 #endif
                 return curPoint;
             }
+            #if DEBUG==2
+            std::cout << "setting curPoint to " << cuts.second << std::endl;
+            #endif
             curPoint = cuts.second;            
         }
         #if DEBUG==2
@@ -281,10 +321,10 @@ extern "C" void populateLineArray(double* buffer){
     #if DEBUG==3
     PolyPlotter lp(1000,1000);
     for(auto line : lines){
-        lp.plotLine(line,"black");
+        lp.plotLine(line,black);
     }
     for(auto point : points){
-        lp.plotPoint(point,"black");
+        lp.plotPoint(point,black);
     }
     lp.display();
     #endif

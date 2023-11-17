@@ -35,6 +35,8 @@ struct Line{
     Line() : v(2), b(2) {};
 };
 
+bool pointOnLine(const Vector& point, const Line& line);
+
 std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(Polygone*p, Line*l);
 
 #endif

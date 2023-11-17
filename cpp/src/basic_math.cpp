@@ -152,6 +152,47 @@ bool Matrix::operator!=(const Matrix &other) const
     return !(*this == other);
 }
 
+bool Matrix::operator==(const double val) const
+{
+    for (uint32_t i = 0; i < this->rows(); i++) {
+        for (uint32_t j = 0; j < this->cols(); j++) {
+            if (fabs(this->_data[i * this->cols() + j] - val) > PRECISION) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool Matrix::operator!=(const double val) const
+{
+    return !(*this == val);
+}
+
+bool Matrix::operator<(const double val) const
+{
+    for (uint32_t i = 0; i < this->rows(); i++) {
+        for (uint32_t j = 0; j < this->cols(); j++) {
+            if (this->_data[i * this->cols() + j] >= val) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool Matrix::operator>(const double val) const
+{
+    for (uint32_t i = 0; i < this->rows(); i++) {
+        for (uint32_t j = 0; j < this->cols(); j++) {
+            if (this->_data[i * this->cols() + j] <= val) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 Vector::Vector() : Matrix(){}
 
 Vector::Vector(int rows) : Matrix(rows, 1){}

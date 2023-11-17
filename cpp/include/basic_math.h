@@ -35,6 +35,10 @@ class Matrix
     void zero_out_row(size_t row);
     bool operator==(const Matrix& other) const;
     bool operator!=(const Matrix& other) const;
+    bool operator==(const double val) const;
+    bool operator!=(const double val) const;
+    bool operator<(const double val) const;
+    bool operator>(const double val) const;
 };
 
 class Vector : public Matrix {

@@ -5,7 +5,7 @@
 #if DEBUG >= 2
 #include <sstream>
 #include "plotter.h"
-PolyPlotter lp(600, 800);
+PolyPlotter lp(1920,1080);
 #endif
 
 extern deque<Polygone> polygones;
@@ -34,7 +34,7 @@ std::pair<double,double> intersect_lines(Line& l1, Line& l2)
 
     double t1 = (v2[1] * b[0] - v2[0] * b[1]) / d;
     double t2;
-    if (std::abs(v2[0]) > std::numeric_limits<double>::epsilon()) {
+    if (std::abs(v2[0]) > std::abs(v2[1])) {
         // Use the x component if it's not too close to zero
         t2 = ((b1[0] + v1[0] * t1) - b2[0]) / v2[0];
     } else {
@@ -44,7 +44,9 @@ std::pair<double,double> intersect_lines(Line& l1, Line& l2)
 
     #if DEBUG==2
     if(std::isnan(t1) || std::isnan(t2))
-            throw std::runtime_error("t_i is nan. This should never happen...");
+        throw std::runtime_error("t_i is nan. This should never happen...");
+    if(fabs(l1.eval(t1)[0] - l2.eval(t2)[0]) > PRECISION)
+        throw std::runtime_error("Precision error: intersection point is not on both lines.");
     #endif
 
     return std::pair<double,double>(t1,t2);
@@ -217,7 +219,7 @@ std::pair<std::pair<Point*, Point*>,std::pair<Line*,Line*>> find_intersection_wi
             auto [lower, plower_point] = *lower_it;
         
             if(pupper_point->member_polygones.contains(poly) && plower_point->member_polygones.contains(poly)){    
-                s.new_points = true;            
+                s.new_points = true;
                 make_intersection_point(edge, l, t_edge, t_l, plower_point, pupper_point);
             }
             else{
@@ -266,18 +268,18 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
     if(plot){
     for(auto edge : poly2cut->edges){
         if(edge == intersect_e.first || edge == intersect_e.second)
-            lp.plotLine(*edge, "red");
+            lp.plotLine(*edge, red);
         else
-            lp.plotLine(*edge, "black");
+            lp.plotLine(*edge, black);
     }
     for(auto point : poly2cut->adj_points)
     {       
         if(point == intersect_p.first || point == intersect_p.second)
-            lp.plotPoint(*point, "red");
+            lp.plotPoint(*point, red);
         else 
-            lp.plotPoint(*point, "black");        
+            lp.plotPoint(*point, black);        
     }
-    lp.plotLine(*l, "blue");
+    lp.plotLine(*l, blue);
     lp.display();
     }
     #endif
@@ -366,22 +368,22 @@ std::pair<std::pair<Point*,Point*>,std::pair<Polygone*,Polygone*>> cut_polygone(
         #if DEBUG>=1
         if(plot){   
         for(auto it = poly2cut->edges.begin(); it != poly2cut->edges.end(); it++){
-            lp.plotLine(**it, "black");
+            lp.plotLine(**it, black);
         }        
         for(auto it = poly2cut->adj_points.begin(); it != poly2cut->adj_points.end(); it++){
-            lp.plotPoint(**it, "black");
+            lp.plotPoint(**it, black);
         }
         lp.display();
 
         for(auto it = pnewPoly->edges.begin(); it != pnewPoly->edges.end(); it++){
-            lp.plotLine(**it, "black");
+            lp.plotLine(**it, black);
         }        
         for(auto it = pnewPoly->adj_points.begin(); it != pnewPoly->adj_points.end(); it++){
-            lp.plotPoint(**it, "black");
+            lp.plotPoint(**it, black);
         }
         lp.display();
-        validityCheck();
         }
+        validityCheck();        
         #endif     
 
         return std::make_pair(intersect_p, std::make_pair(poly2cut, pnewPoly));

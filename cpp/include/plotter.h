@@ -45,6 +45,13 @@ struct transform{
 
 };
 
+enum Color{
+    red,
+    green,
+    blue,
+    black
+};
+
 class PolyPlotter {
 private:
     std::deque<finiteLine> finLines;
@@ -63,11 +70,11 @@ private:
 public:
     ~PolyPlotter();
     PolyPlotter(unsigned int width, unsigned int height);
-    void plotPolygone(const Polygone& poly);
+    void plotPolygone(const Polygone& poly, const Color color);
     void drawText(int x, int y, const std::string &text);
-    void plotLine(const Line& line, const std::string& color);
-    void plotLine(std::pair<double,double> X, std::pair<double,double> Y, const std::string& color);
-    void plotPoint(const Point& point, const std::string& color);
+    void plotLine(const Line& line, const Color color);
+    void plotLine(std::pair<double,double> X, std::pair<double,double> Y, const Color color);
+    void plotPoint(const Point& point, const Color color);
     void transformMembers();
     void display();
     void redraw();

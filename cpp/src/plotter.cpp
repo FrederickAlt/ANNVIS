@@ -70,13 +70,13 @@ PolyPlotter::PolyPlotter(unsigned int width, unsigned int height)
     gc = XCreateGC(disp, window, 0, NULL);
 }
 
-void PolyPlotter::plotPolygone(const Polygone& poly)
+void PolyPlotter::plotPolygone(const Polygone& poly, const Color color)
 {
     for(auto& line : poly.edges){
-        plotLine(*line, "black");
+        plotLine(*line, color);
     }
     for(auto& point : poly.adj_points){
-        plotPoint(*point, "black");
+        plotPoint(*point, color);
     }
 }
 
@@ -86,30 +86,34 @@ PolyPlotter::~PolyPlotter() {
     XCloseDisplay(disp);
 }
 
-unsigned long get_color(const std::string& color) {
-    if(color == "red")
-        return 0xff0000;
-    else if(color == "green")
-        return 0x00ff00;
-    else if(color == "blue")
-        return 0x0000ff;
-    else
-        return 0x000000;
+unsigned long get_color(const Color color) {
+    switch(color) {
+        case Color::red:
+            return 0xff0000;
+        case Color::green:
+            return 0x00ff00;
+        case Color::blue:
+            return 0x0000ff;
+        case Color::black:
+            return 0x000000;
+        default:
+            return 0x000000;
+    }
 }
 
-void PolyPlotter::plotLine(const Line& line, const std::string& color) {
+void PolyPlotter::plotLine(const Line& line, const Color color) {
     unsigned long col = get_color(color);
 
     lines.push_back({{line.b[0],line.b[1]}, {line.v[0],line.v[1]},col});
 }
 
-void PolyPlotter::plotLine(std::pair<double,double> X, std::pair<double,double> Y, const std::string &color)
+void PolyPlotter::plotLine(std::pair<double,double> X, std::pair<double,double> Y, const Color color)
 {
     unsigned long col = get_color(color);
     finLines.push_back({X.first, X.second, Y.first, Y.second, col});
 }
 
-void PolyPlotter::plotPoint(const Point &point, const std::string& color)
+void PolyPlotter::plotPoint(const Point &point, const Color color)
 {
     unsigned long col = get_color(color);
     points.push_back({{point.v[0],point.v[1]},col});
