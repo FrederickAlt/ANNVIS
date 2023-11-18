@@ -135,6 +135,8 @@ void validityCheck(int row){
                 std::cout << poly.L.eval(corner->v)[i] << std::endl;
             }
             std:: cout << "on row " << i << std::endl;
+            lp.plotPolygone(poly, black);
+            lp.display();
             throw std::runtime_error("validitycheck failed : polygone is both positive and negative");
         }
     }

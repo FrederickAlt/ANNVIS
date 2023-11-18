@@ -333,6 +333,8 @@ bool marching_front(Point* originPoint, Polygone* start, int row, int layer, deq
         if(nullptr == curPoly){
             #if DEBUG==2
             std::cout << "no next poly found" << std::endl;
+            if(fabs(fabs(cuts.second->v[0]) - 10) > PRECISION and fabs(fabs(cuts.second->v[1]) - 10) > PRECISION)
+                throw std::invalid_argument("did not terminate at border.");
             #endif
             return false;
         }
@@ -341,7 +343,11 @@ bool marching_front(Point* originPoint, Polygone* start, int row, int layer, deq
 }
 
 void marching_front(auto start, int row, int layer){
-    marching_front(nullptr, start, row, layer);
+    bool closed_level_set = marching_front(nullptr, start, row, layer);
+    #if DEBUG==2
+    validityCheck(row+1);
+    std::cout <<"validity check passed for row " << row << std::endl;
+    #endif
 }
 
 extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buffers, double x_min, double x_max, double y_min, double y_max) {
