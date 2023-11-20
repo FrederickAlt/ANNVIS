@@ -12,7 +12,10 @@ from perlinNoise import generate_fractal_noise_2d
 from neuralNet import Net
 from videoCreator import createVideo
 from torch.utils.data import BatchSampler, RandomSampler
+from matplotlib.collections import LineCollection
 import argparse
+from wrapper import generateLines
+
 
 
 np.set_printoptions(precision=3)
@@ -32,7 +35,7 @@ def parse_args():
                         help="Batch size")
     parser.add_argument("--workingDir", type=str, required=True,
                         help="Working directory path")
-    parser.add_argument("--lr", type=double,
+    parser.add_argument("--lr", type=float,
                         help="explicit learningrate")
 
     args = parser.parse_args()
@@ -40,69 +43,31 @@ def parse_args():
 
 
 @torch.no_grad()
-def plot_net(net,gt_data=None, iters=None, color=False):
-    init_poly = poly([
-        point([10.0, 10.0]), point([10.0, -10.0]), point([-10.0, -10.0]), point([-10.0, 10.0])
-                     ], torch.eye(2), torch.zeros(2))
-    old_polys = queue.Queue()
-    old_polys.put(init_poly)
-    inactive_neurones_count = 0
+def plot_net(net,gt_data=None, iteration=None, color=False):
 
-    for h in range(HIDDEN_NUM):
-        # these are newly created subpolys of the previous
-        new_polys = queue.Queue()
-        inactive_neurones = set(range(HIDDEN_DIM))
-        while not old_polys.empty():
-            P = old_polys.get()        
-            P.W = net.layers[h].weight @ P.W
-            P.b = net.layers[h].weight @ P.b + net.layers[h].bias
+    arr = generateLines(net)
 
-            # initially P is the only subpolygone of itself
-            sub_polys = queue.Queue()
-            sub_polys.put(P)
+    # Create a list of line segments
+    line_segments = [((line[0][0], line[0][1]), (line[1][0], line[1][1])) for line in arr]
 
-            # for every neurone there is can be a line that might cut the subpolygones
-            for i in range(len(P.b)):
-                if((P.W[i,:] == 0).all()):
-                    #if the row is 0 we only have to update the bias to be nonnegative
-                    if P.b[i] < 0:
-                        P.b[i] = 0
-                    continue
-                # otherwise there is a line at the level of 0
-                l = compute_new_kink(P.W[i,:],P.b[i])
-                new_sub_polys = queue.Queue()
-                while not sub_polys.empty():
-                    sub_poly = sub_polys.get()
-                    split = cut_poly(sub_poly, l, i)
-                    if len(split) > 1:
-                        inactive_neurones.discard(i)
-                    new_sub_polys.queue.extend(split)
-                sub_polys = new_sub_polys
-            new_polys.queue += sub_polys.queue
-
-        old_polys = new_polys
-        inactive_neurones_count += len(inactive_neurones)
-
-    plotPolygones(list(old_polys.queue),outlayer=HIDDEN_NUM+1,nn=net,color=color)
-    plt.title(f"iteration {iters+1} - {inactive_neurones_count} inactive neurones")
-    if iters is not None:
-        plt.savefig(f"ANN_bg/{iters+1}.png",bbox_inches='tight',dpi=320)
+    # Create a LineCollection object
+    lc = LineCollection(line_segments, colors='black', linewidths=.8)
+    
     if gt_data is not None:
         plt.figure(figsize=(10, 10))
         XX,YY,Z = gt_data
-        plt.contourf(XX, YY, Z, 100)
-        plotPolygones(list(old_polys.queue),outlayer=HIDDEN_NUM+1,nn=None,color=color)
-        plt.title(f"groundtruth iteration {iters+1} - {inactive_neurones_count} inactive neurones")
-        if iters is not None:
-            plt.savefig(f"gt_bg/gt_{iters+1}.png",bbox_inches='tight',dpi=320)
-    return len(old_polys.queue)
+        plt.contourf(XX, YY, Z, 100)        
 
+    plt.gca().add_collection(lc)
+    plt.axis('off')
+    if iteration is not None:
+        plt.savefig(f"gt_bg/gt_{iteration+1}.png",bbox_inches='tight',dpi=320)
 
 
 class CustomDataset(Dataset):
     def __init__(self, x_data, y_data):
-        self.x_data = torch.from_numpy(x_data.astype(np.double32))
-        self.y_data = torch.from_numpy(y_data.astype(np.double32))
+        self.x_data = torch.from_numpy(x_data.astype(np.float32))
+        self.y_data = torch.from_numpy(y_data.astype(np.float32))
         self.length = len(x_data)
 
     def __len__(self):
@@ -170,7 +135,7 @@ def main():
         loss.detach()
         loss_mean = loss_mean * (1-loss_running_mean) + loss_running_mean* loss
         if iters in net_creation_iters:
-            plot_net(net,gt_data = (XX, YY, Z), iters=iters)
+            plot_net(net,gt_data = (XX, YY, Z), iteration=iters)
             print(f"iter={iters+1}, loss={get_loss(net)}")
         optimizer.zero_grad()
         return True
@@ -202,7 +167,7 @@ def main():
         return learningrates[np.nanargmin(test_losses)]
         
     net = Net(HIDDEN_DIM,HIDDEN_NUM)
-    plot_net(net,gt_data = (XX, YY, Z), iters=-1)
+    plot_net(net,gt_data = (XX, YY, Z), iteration=-1)
     if args.lr == None:        
         lr = tuneLr()        
     else:
@@ -217,25 +182,25 @@ def main():
             break
 
 
+if __name__ == "__main__":
+    matplotlib.use('Agg')
+    args = parse_args()
 
-matplotlib.use('Agg')
-args = parse_args()
+    HIDDEN_NUM = args.hidden_num
+    HIDDEN_DIM = args.hidden_dim
+    TRAININGITERS = args.iters
+    NETPLOTS = args.netplots
+    BATCHSIZE = args.batchsize
+    if not os.path.exists(args.workingDir):
+        os.makedirs(args.workingDir)
+    os.chdir(args.workingDir)
 
-HIDDEN_NUM = args.hidden_num
-HIDDEN_DIM = args.hidden_dim
-TRAININGITERS = args.iters
-NETPLOTS = args.netplots
-BATCHSIZE = args.batchsize
-if not os.path.exists(args.workingDir):
-    os.makedirs(args.workingDir)
-os.chdir(args.workingDir)
-
-if os.path.exists('ANN_bg'):
-    os.system('rm -r ANN_bg')
-os.mkdir('ANN_bg')
-if os.path.exists('gt_bg'):
-    os.system('rm -r gt_bg')
-os.mkdir('gt_bg')
-main()
-createVideo('',image_dir='ANN_bg/')
-createVideo('gt_',image_dir='gt_bg/')
+    if os.path.exists('ANN_bg'):
+        os.system('rm -r ANN_bg')
+    os.mkdir('ANN_bg')
+    if os.path.exists('gt_bg'):
+        os.system('rm -r gt_bg')
+    os.mkdir('gt_bg')
+    main()
+    createVideo('',image_dir='ANN_bg/')
+    createVideo('gt_',image_dir='gt_bg/')
