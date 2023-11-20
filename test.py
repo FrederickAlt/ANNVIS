@@ -1,41 +1,26 @@
-import ctypes
-from ctypes import c_double, c_int32
-import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.collections import LineCollection
 from neuralNet import Net
-from matplotlib import pyplot as plt
+from wrapper import generateLines
 
-net = Net(25,3)
+# Create your net and generate lines
+net = Net(50, 5)
+arr = generateLines(net)
 
-# Load the shared library (replace 'my_c_library' with your actual library name)
-my_library = ctypes.CDLL('./test.cpython-311-x86_64-linux-gnu.so')
+# Create a list of line segments
+line_segments = [((line[0][0], line[0][1]), (line[1][0], line[1][1])) for line in arr]
 
-# Create a list of sample 3D NumPy arrays and their shapes
-arrays = [p.detach().contiguous().numpy().astype(np.float64) for p in net.parameters()]
+# Create a LineCollection object
+lc = LineCollection(line_segments, colors='black', linewidths=1)
 
-# Convert the shapes to a flat list
-shapes_c = [arr.reshape(arr.shape[0],-1).ctypes.shape_as(c_int32) for arr in arrays]
+fig, ax = plt.subplots()
+ax.add_collection(lc)
 
-# Convert the array data to pointers
-buffer_list = [arr.ctypes.data_as(ctypes.POINTER(c_double)) for arr in arrays]
+# Set limits if necessary
+ax.set_xlim(-10, 10)
+ax.set_ylim(-10, 10)
 
-# Convert the lists to C-compatible data types
-num_arrays = len(arrays)
-shapes_ptr = (ctypes.POINTER(c_int32) * num_arrays)(*shapes_c)
-buffers_ptr = (ctypes.POINTER(c_double) * num_arrays)(*buffer_list)
+# Optional: remove axes for a cleaner look
+ax.axis('off')
 
-def generateLines():
-    num_lines = ctypes.c_int()
-    
-    num_lines = my_library.generate_lines(num_arrays, shapes_ptr, buffers_ptr, c_double(-10), c_double(10), c_double(-10), c_double(10))
-    if num_lines < 0:
-        raise Exception("Error generating lines")
-    print(f"generated {num_lines} lines.")
-    arr = np.empty((num_lines, 2, 2), dtype=np.float64)
-    my_library.populateLineArray(arr.ctypes.data_as(ctypes.POINTER(c_double)))
-    return arr.astype(np.float32)
-
-arr = generateLines()
-
-for line in arr:
-    plt.plot(line[:,0], line[:,1])
 plt.show()

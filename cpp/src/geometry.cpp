@@ -41,25 +41,28 @@ std::pair<double,double> intersect_lines(Line& l1, Line& l2)
     return std::pair<double,double>(t1,t2);
 }
 
-std::optional<std::pair<list<Point*>::iterator,list<Point*>::iterator>> find_intersection_with_poly(Line& l, Polygone* poly){
+std::pair<Point*,Point*> find_intersection_with_poly(Line& l, Polygone* poly){
     
     static deque<Point*> visited_points;
-    static deque<list<Point*>::iterator> iterators;
     visited_points.clear();
 
     list<Point*>::iterator it = poly->adj_points.begin();
+    bool terminate = false;
     
     do
     {
         Line edge = poly->get_line(it);
+        if(it == poly->adj_points.begin())
+            terminate = true;
         auto [t_l,t_edge] = intersect_lines(l, edge);
         
         if(t_edge <= 1 && t_edge >=0){
             points.emplace_back(edge.eval(t_edge));
             visited_points.push_back(&points.back());
-            iterators.push_back(it);
+            poly->adj_points.insert(it, &points.back());
+            points.back().val = poly->L.eval(points.back().pos);
         }
-    } while(it != poly->adj_points.begin());
+    } while(!terminate);
     if(visited_points.size() <= 1){
         if(visited_points.size() == 1){            
             points.pop_back();
@@ -67,31 +70,25 @@ std::optional<std::pair<list<Point*>::iterator,list<Point*>::iterator>> find_int
         return {};
     }
     #if DEBUG==2
-    if(visited_points.size() > 2){        
+    if(visited_points.size() > 2){
         std::cout << "Warning: Intersection with more than two points occured or not 2 intersected edges." << std::endl;              
     }
-    if(iterators[0] == poly->adj_points.end() || iterators[1] == poly->adj_points.end()){
-        throw std::runtime_error("Iterator is end iterator. This should never happen...");
-    }
     #endif
-    poly->adj_points.insert(iterators[0], visited_points[0]);
-    poly->adj_points.insert(iterators[1], visited_points[1]);
-    visited_points[0]->val = nn.evaluate(visited_points[0]->pos, true);
-    visited_points[1]->val = nn.evaluate(visited_points[1]->pos, true);
-    return {{iterators[0], iterators[1]}};
+    return {visited_points[0], visited_points[1]};
 }
 
 void cut_polygone(Polygone*poly2cut, int row)
 {   
     static Line l;
     l = poly2cut->L.find_level_set(row);
-    auto opt = find_intersection_with_poly(l, poly2cut);
+    auto [p1,p2] = find_intersection_with_poly(l, poly2cut);
 
-    if(!opt.has_value())
+    if(!p1)
         return;
 
-    auto [p1_it,p2_it] = opt.value();
-            
+    auto p1_it = std::find(poly2cut->adj_points.begin(), poly2cut->adj_points.end(), p1);
+    auto p2_it = std::find(poly2cut->adj_points.begin(), poly2cut->adj_points.end(), p2);
+
     polygones.emplace_back();
     Polygone* pnewPoly = &polygones.back();
 

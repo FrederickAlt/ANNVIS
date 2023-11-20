@@ -188,4 +188,6 @@ bool evaluates_to_zero(Polygone* poly, int row);
 
 void construct_initial_poly(double** buffers,int32_t** shapes,double x_min, double x_max, double y_min, double y_max);
 
-void display_progress(int current, int total);
+void display_progress(int current, int total, int layer);
+
+void print_header();

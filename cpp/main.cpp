@@ -14,6 +14,7 @@ Neural_Network nn;
 
 deque<Point> points;
 deque<Polygone> polygones;
+int total_steps = 0, cur_step = 0;
 
 #if DEBUG==2
 void compare_to_neural_net(Polygone& p,int layer, int row=-1, bool preact=false){
@@ -44,7 +45,16 @@ void update_affine_linears(int** shapes, double** buf, int layer){
     Matrix nextWeights(next_rows, next_cols, buf[layer*2]);
     Vector nextBias(next_cols, buf[layer*2+1]);
 
+    double factor = (double)rows / polygones.size(), counter = 1;
+
     for(Polygone& p : polygones){
+        #ifndef DEBUG
+        if(counter >= 1){
+            counter -= 1;
+            display_progress(++cur_step, total_steps, layer);
+        }
+        counter += factor;
+        #endif
 
         for(int row = 0; row < rows; row++){
             double val;
@@ -124,7 +134,6 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
     try{        
     #endif
     nn = Neural_Network(num_arrays, shapes, buffers);
-    std::cout << "starting to generate lines" << std::endl;
     //clear all the data from the previous run
     points.clear();
     polygones.clear();
@@ -140,6 +149,13 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
 
     int hidden_layers = num_arrays/2 - 1;
 
+    total_steps = 0, cur_step = 0;
+    for(int h=1; h<= hidden_layers; h++){
+        total_steps += 2* shapes[(h-1)*2][0];
+    }
+    total_steps -= shapes[(hidden_layers-1)*2][0];
+    print_header();
+
     for(int h=1; h <= hidden_layers; h++) {
         DEBUG_COUT << "---------------------starting with layer " << h << "----------------------" << std::endl;
         //evaluate all points for the hidden layer 
@@ -153,7 +169,7 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
 
         for(int row=0; row < shapes[(h-1)*2][0]; row++) {
             #ifndef DEBUG
-            display_progress(row, shapes[(h-1)*2][0]);
+            display_progress(++cur_step, total_steps, h);
             #endif
 
             size_t initial_size = polygones.size();
@@ -165,17 +181,44 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
                 }
             }
         }
-        std::cout << "number of polygones: " << polygones.size() << std::endl;
-        std::cout << "number of points: " << points.size() << std::endl;
         if(h < hidden_layers){            
             DEBUG_COUT << "updating affine linear functions" << std::endl;            
             update_affine_linears(shapes, buffers,h);
         }
+        #if DEBUG>= 2
+        else{
+        //check that the corners evaluate correctly           
+            for(auto& poly : polygones){
+                for(int row = 0; row < (*poly.adj_points.begin())->val.rows(); row++){
+                    bool negative = false;
+                    bool positive = false;
+                    for(auto point : poly.adj_points){
 
-        std::cout << "finished layer " << h << std::endl;        
+                        if(point->val[0] < -PRECISION){
+                            negative = true;
+                        }
+                        else if(point->val[0] > PRECISION){
+                            positive = true;
+                        }
+                    }
+                    
+
+                    if(negative and positive){
+                        throw std::runtime_error("polygone is both positive and negative");
+                    }
+                }
+            }
+        }
+        #endif 
+    }
+    std::wcout << std::endl;
+
+    int lines_generated = 0;
+    for(auto& poly : polygones){
+        lines_generated += poly.adj_points.size();
     }
 
-    return points.size();
+    return lines_generated;
     #if DEBUG
     }
     catch(std::exception& e){
@@ -189,32 +232,20 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
 }
 
 extern "C" void populateLineArray(double* buffer){
-    #if DEBUG==3
-    PolyPlotter lp(1000,1000);
-    for(auto line : lines){
-        lp.plotLine(line,black);
+
+    int line_index = 0;
+    for(auto& poly : polygones){
+        auto point_it = poly.adj_points.begin();
+        buffer[line_index * 4 + 0] = (*point_it)->pos[0];
+        buffer[line_index * 4 + 1] = (*point_it)->pos[1];
+        for(point_it++; point_it != poly.adj_points.end(); point_it++){
+            buffer[line_index * 4 + 2] = (*point_it)->pos[0];
+            buffer[line_index * 4 + 3] = (*point_it)->pos[1];
+            line_index++;
+            buffer[line_index * 4 + 0] = (*point_it)->pos[0];
+            buffer[line_index * 4 + 1] = (*point_it)->pos[1];
+        }
+        buffer[line_index * 4 + 2] = (*poly.adj_points.begin())->pos[0];
+        buffer[line_index * 4 + 3] = (*poly.adj_points.begin())->pos[1];
     }
-    for(auto point : points){
-        lp.plotPoint(point,black);
-    }
-    lp.display();
-    #endif
-    // for (std::size_t i = 0; i < lines.size(); ++i) {
-    //     // double x0,y0,x1,y1;
-    //     // Line line = lines[i];
-
-    //     // //get the lowest and highest point to span the line
-    //     // auto lowest = line.points.begin();
-    //     // auto highest = line.points.rbegin();
-
-    //     // x0 = lowest->second->v[0];
-    //     // y0 = highest->second->v[0];
-    //     // x1 = lowest->second->v[1];
-    //     // y1 = highest->second->v[1];
-
-    //     // buffer[i*4 + 0] = x0;
-    //     // buffer[i*4 + 1] = x1;
-    //     // buffer[i*4 + 2] = y0;
-    //     // buffer[i*4 + 3] = y1;
-    // }
 }

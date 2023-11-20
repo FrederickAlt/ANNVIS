@@ -119,7 +119,7 @@ def plotPolygones(l : list[poly],outlayer, nn=None, extent={'x_min': -10.0, 'x_m
         data = np.hstack((XX.ravel().reshape(-1, 1), 
                           YY.ravel().reshape(-1, 1)))
 
-        data_t = torch.doubleTensor(data)
+        data_t = torch.Tensor(data)
         y = nn.output_of_layer(outlayer, data_t).sum(dim=1)
 
         Z = y.detach().numpy().reshape(XX.shape)
@@ -136,7 +136,7 @@ def plotPolygones(l : list[poly],outlayer, nn=None, extent={'x_min': -10.0, 'x_m
         data = np.hstack((XX.ravel().reshape(-1, 1), 
                           YY.ravel().reshape(-1, 1)))
 
-        data_t = torch.doubleTensor(data)
+        data_t = torch.Tensor(data)
         y = torch.zeros(data_t.shape[0], len(l[0].b)).sum(dim=1)
         for p in l:
             mask = p.contains(data_t)

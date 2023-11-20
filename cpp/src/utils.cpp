@@ -14,7 +14,6 @@ extern deque<Polygone> polygones;
 
 void construct_initial_poly(double** buffers,int32_t** shapes,double x_min, double x_max, double y_min, double y_max){
 
-    std::cout << "constructing initial points" << std::endl;
     //construct the corner points of the initial rectangle
     points.push_back({{x_min, y_max}});
     points.push_back({{x_max, y_max}});
@@ -54,15 +53,66 @@ bool evaluates_to_zero(Polygone* poly, int row){
     return false;
 }
 
-void display_progress(int current, int total) {
-    const int bar_width = 50;  // Width of the progress bar in characters
+void print_header() {
+    const int progress_bar_width = 50;
+    const int layer_width = 8;
+    const int polygones_width = 13;
+    const int points_width = 10;
+
+    // Top border
+    std::wcout << L"┏" + std::wstring(layer_width, L'━') + L"┯"
+               + std::wstring(progress_bar_width, L'━') + L"┯"
+               + std::wstring(polygones_width, L'━') + L"┯"
+               + std::wstring(points_width, L'━') + L"┓\n";
+
+    // Header titles
+    std::wcout << L"┃ " << std::left << std::setw(layer_width - 1) << L"layer" 
+               << L"│ " << std::setw(progress_bar_width - 1) << L"progress"
+               << L"│ " << std::setw(polygones_width - 1) << L"#polygones" 
+               << L"│ " << std::setw(points_width - 1) << L"#points" 
+               << L"┃\n";
+
+    // Middle border
+    std::wcout << L"┠" + std::wstring(layer_width, L'─') + L"┼"
+               + std::wstring(progress_bar_width, L'─') + L"┼"
+               + std::wstring(polygones_width, L'─') + L"┼"
+               + std::wstring(points_width, L'─') + L"┨\n";
+}
+
+void display_progress(int current, int total, int layer) {
+    const int layer_width = 9;      
+    const int progress_bar_width = 50;
+    const int polygones_width = 14;
+    const int points_width = 11;
     double progress = static_cast<double>(current) / total;
 
-    int pos = static_cast<int>(bar_width * progress);
-    for (int i = 0; i < bar_width; ++i) {
-        if (i < pos) std::cout << "\u2588";  // Full Block character
-        else std::cout << " ";
+    size_t num_polygons = polygones.size();
+    size_t num_points = points.size();
+
+    std::wostringstream stream;
+    stream << L"┃ " << std::left << std::setw(layer_width - 2) << layer 
+           << L"│";
+
+    double pos = progress_bar_width * progress;
+    for (int i = 0; i < progress_bar_width; ++i) {
+        if (i < static_cast<int>(pos)) {
+            stream << L'█'; 
+        } else if (i < pos) {
+            if (i < pos - 0.75) {
+                stream << L'▓'; 
+            } else if (i < pos - 0.50) {
+                stream << L'▒'; 
+            } else {
+                stream << L'░'; 
+            }
+        } else {
+            stream << L' ';
+        }
     }
-    std::cout << std::fixed << std::setprecision(2) << progress * 100.0 << "%\r";
-    std::cout.flush();
+
+    stream << L"│ " << std::left << std::setw(polygones_width - 2) << num_polygons
+           << L"│ " << std::setw(points_width - 2) << num_points << L"┃\r";
+
+    std::wcout << stream.str();
+    std::wcout.flush();
 }
