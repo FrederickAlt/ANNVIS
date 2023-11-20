@@ -322,36 +322,36 @@ bool affine_linear::matches(const affine_linear &other, int row) const
 }
 
 // find the level sets of the components of the affine linear function f(x) = Wx + b
-Line* affine_linear::find_level_set(int i) const
-{    
-    lines.emplace_back();
-    Vector& v = lines.back().v;
-    Vector& c = lines.back().b;
+Line affine_linear::find_level_set(int i) const
+{   
+    Line output; 
+    std::pair<double,double>& v = output.v;
+    std::pair<double,double>& c = output.b;
 
     if(fabs(W[i][1]) > fabs(W[i][0]))
     {
-        v[0] = 1;
-        v[1] = -W[i][0]/W[i][1];
-        c[0] = 0;
-        c[1] = -b[i]/W[i][1];
+        v.first = 1;
+        v.second = -W[i][0]/W[i][1];
+        c.first = 0;
+        c.second = -b[i]/W[i][1];
     }
     else{
-        v[0] = -W[i][1]/W[i][0];
-        v[1] = 1;
-        c[0] = -b[i]/W[i][0];
-        c[1] = 0;
+        v.first = -W[i][1]/W[i][0];
+        v.second = 1;
+        c.first = -b[i]/W[i][0];
+        c.second = 0;
     }
 
     #if DEBUG==2
-    if(std::isnan(v[0]) || std::isnan(v[1]) || std::isnan(c[0]) || std::isnan(c[1]) || 
-       std::isinf(v[0]) || std::isinf(v[1]) || std::isinf(c[0]) || std::isinf(c[1]))
+    if(std::isnan(v.first) || std::isnan(v.second) || std::isnan(c.first) || std::isnan(c.second) || 
+       std::isinf(v.first) || std::isinf(v.second) || std::isinf(c.first) || std::isinf(c.second))
   
     {
         throw std::invalid_argument("Line contains invalid values.");
     }
     #endif
 
-    return &lines.back();
+    return output;
 }
 
 

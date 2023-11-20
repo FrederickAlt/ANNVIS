@@ -1,6 +1,7 @@
 #pragma once
 
 #include "basic_math.h"
+struct Point;
 
 class Neural_Network
 {
@@ -19,4 +20,5 @@ public:
 
     Vector evaluate(Vector input) const;
     Vector evaluate(Vector input, int out_layer, bool preact=false) const;
+    void evaluate(Point input, int out_layer, bool preact=false) const;
 };

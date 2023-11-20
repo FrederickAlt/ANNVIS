@@ -70,9 +70,8 @@ class affine_linear{
     Vector operator*(const Vector& other) const;
     affine_linear operator+(const Vector& other);
     bool matches(const affine_linear& other, int row=-1) const;
-    Line* find_level_set(int i) const;
+    Line find_level_set(int i) const;
     double eval(const Vector& v, int row) const;
     Vector eval(const Vector& v) const;
 };
-
 #endif
