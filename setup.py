@@ -29,10 +29,10 @@ for dirpath, dirnames, filenames in os.walk('cpp'):
 flags = ['-std=c++20', '-Wno-reorder']
 macros = [("PRECISION",PRECISION)]
 libraries = []
+flags.append('-g')  # Append debug symbols
 
 if DEBUG_LEVEL:
-    macros.append(('DEBUG', DEBUG_LEVEL))  # Define DEBUG in debug mode
-    flags.append('-g')  # Append debug symbols
+    macros.append(('DEBUG', DEBUG_LEVEL))  # Define DEBUG in debug mode    
     flags.append('-O0')  # Disable optimizations
     flags += ['-fno-inline', '-fno-inline-small-functions', '-fno-inline-functions']  # Enable sanitizers
     libraries = ['X11']
