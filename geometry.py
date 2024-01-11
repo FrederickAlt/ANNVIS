@@ -2,7 +2,6 @@ import torch
 import numpy as np
 from matplotlib import pyplot as plt
 from neuralNet import Net
-from numba import njit
 
 
 def crange(start, stop, modulo):
@@ -85,7 +84,6 @@ class poly:
         for i,_ in enumerate(self.nodes):
             yield self.get_line(i)
 
-    @njit
     @torch.no_grad()
     def contains(self,X):        
         out = torch.ones(X.shape[0], dtype=torch.bool)
@@ -106,51 +104,29 @@ def compute_new_kink(w,b):
     return line(c,v)
 
 @torch.no_grad()
-def plotPolygones(l : list[poly],outlayer, nn=None, extent={'x_min': -10.0, 'x_max': 10.0, 'y_min': -10.0, 'y_max': 10.0}, 
+def plotPolygones(l : list[poly], nn=None, extent={'x_min': -10.0, 'x_max': 10.0, 'y_min': -10.0, 'y_max': 10.0}, 
                   num_samples=1000, levels=100, axis=None, color=False):
     x_min = extent['x_min']
     x_max = extent['x_max']
     y_min = extent['y_min']
     y_max = extent['y_max']
 
-    if isinstance(nn,Net):
-        spacing = min(x_max - x_min, y_max - y_min) / num_samples
+    spacing = min(x_max - x_min, y_max - y_min) / num_samples
 
-        XX, YY = np.meshgrid(np.arange(x_min, x_max, spacing),
-                             np.arange(y_min, y_max, spacing))
+    XX, YY = np.meshgrid(np.arange(x_min, x_max, spacing),
+                            np.arange(y_min, y_max, spacing))
 
-        data = np.hstack((XX.ravel().reshape(-1, 1), 
-                          YY.ravel().reshape(-1, 1)))
+    data = np.hstack((XX.ravel().reshape(-1, 1), 
+                        YY.ravel().reshape(-1, 1)))
 
-        data_t = torch.FloatTensor(data)
-        y = nn.output_of_layer(outlayer, data_t).sum(dim=1)
+    data_t = torch.FloatTensor(data)
+    y = nn(data_t)
+    y = y[:,1] - y[:,0]
 
-        Z = y.detach().numpy().reshape(XX.shape)
-
-        plt.figure(figsize=(10, 10))
-        plt.contourf(XX, YY, Z, levels)
-
-    elif nn != None:        
-        spacing = min(x_max - x_min, y_max - y_min) / num_samples
-
-        XX, YY = np.meshgrid(np.arange(x_min, x_max, spacing),
-                             np.arange(y_min, y_max, spacing))
-
-        data = np.hstack((XX.ravel().reshape(-1, 1), 
-                          YY.ravel().reshape(-1, 1)))
-
-        data_t = torch.FloatTensor(data)
-        y = torch.zeros(data_t.shape[0], len(l[0].b)).sum(dim=1)
-        for p in l:
-            mask = p.contains(data_t)
-            Y = data_t @ p.W.T + p.b
-            Y= Y.sum(dim=1)
-            y[mask] =  Y[mask]
-
-        Z = y.detach().numpy().reshape(XX.shape)
-
-        plt.figure(figsize=(10, 10))
-        plt.contourf(XX, YY, Z, levels)
+    Z = y.detach().numpy().reshape(XX.shape)
+    
+    plt.contourf(XX, YY, Z, levels)
+    plt.contour(XX, YY, Z, [0], color='k', lw=1)
 
     for p in l:
         X = [n.data[0] for n in p.nodes]
@@ -160,10 +136,7 @@ def plotPolygones(l : list[poly],outlayer, nn=None, extent={'x_min': -10.0, 'x_m
         if color:
             plt.plot(X,Y)
         else:
-            plt.plot(X,Y, color='k', lw=.1)
-            
-    # if SAVEIMAGES:
-    #     plt.savefig(f"iteration_{iters+1}.png")
+            plt.plot(X,Y, color='k', lw=.35)
 
 @torch.no_grad()
 def plotLine(line,color='blue'):
