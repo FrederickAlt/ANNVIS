@@ -55,6 +55,7 @@ bool evaluates_to_zero(Polygone* poly, int row){
 
 void print_header() {
     #ifndef DEBUG
+    #ifdef PROGRESSBAR
     const int progress_bar_width = 50;
     const int layer_width = 8;
     const int polygones_width = 13;
@@ -79,9 +80,11 @@ void print_header() {
                + std::wstring(polygones_width, L'─') + L"┼"
                + std::wstring(points_width, L'─') + L"┨\n";
     #endif
+    #endif
 }
 
 void display_progress(int current, int total, int layer) {
+    #ifdef PROGRESSBAR
     const int layer_width = 9;      
     const int progress_bar_width = 50;
     const int polygones_width = 14;
@@ -117,4 +120,5 @@ void display_progress(int current, int total, int layer) {
 
     std::wcout << stream.str();
     std::wcout.flush();
+    #endif
 }

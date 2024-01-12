@@ -35,7 +35,7 @@ std::pair<double,double> intersect_lines(Line& l1, Line& l2)
     if(std::isnan(t1) || std::isnan(t2))
         throw std::runtime_error("t_i is nan. This should never happen...");
     if(fabs(l1.eval(t1)[0] - l2.eval(t2)[0]) > PRECISION)
-        throw std::runtime_error("Precision error: intersection point is not on both lines.");
+        throw std::runtime_error("Precision error: intersection point is not on both lines. Consider compiling with coarser precision. Difference between them is: "+std::to_string(fabs(l1.eval(t1)[0] - l2.eval(t2)[0])));
     #endif
 
     return std::pair<double,double>(t1,t2);

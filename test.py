@@ -2,13 +2,11 @@ import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection
 import numpy as np
 from neuralNet import Net
-from wrapper import generateLines
+from net_plotter import generateLines
 
 # Create your net and generate lines
 net = Net(25, 5)
 lineArray, layers = generateLines(net)
-
-print(layers)
 
 # Find the largest integer in layers
 L = max(layers)

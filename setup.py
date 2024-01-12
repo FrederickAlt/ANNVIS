@@ -1,11 +1,11 @@
 import sys
 import os
-from setuptools import setup, Extension
+from setuptools import setup, Extension, find_packages
 
 DEBUG_LEVEL = 0
 WARNINGS = True
-#up to which accuracy doubles are considered the same
-PRECISION = 1e-12
+PROGRESSBAR = True
+PRECISION = 1e-10
 
 if '--debug' in sys.argv:
     idx = sys.argv.index('--debug')
@@ -14,7 +14,7 @@ if '--debug' in sys.argv:
     else:
         print("No debug level specified, defaulting to 0")
     sys.argv.pop(idx)
-    sys.argv.pop(idx) #pop --debug and the level
+    sys.argv.pop(idx)  # pop --debug and the level
 if '--noWarnings' in sys.argv:
     WARNINGS = False
     sys.argv.remove('--noWarnings')
@@ -41,13 +41,31 @@ else:
 if not WARNINGS:
     flags.append('-w')  # Suppress all warnings
 
-setup(name="test",
-      ext_modules=[
-          Extension('test', cpp_files,
-                    language='c++',
-                    include_dirs=['cpp/include'],
-                    libraries=libraries,
-                    define_macros=macros,
-                    extra_compile_args=flags),
-      ],
+if PROGRESSBAR:
+    macros.append(('PROGRESSBAR',1))
+
+# Define your C++ extension
+ext_modules = [
+    Extension('test', cpp_files,
+              language='c++',
+              include_dirs=['cpp/include'],
+              libraries=libraries,
+              define_macros=macros,
+              extra_compile_args=flags),
+]
+
+setup(
+    name="net_plotter",
+    version="0.1.0",  
+    description="A script to visualize the piecewise linear nature of relu fully connected neural networks",
+    long_description=open('README.md').read(),
+    long_description_content_type='text/markdown',
+    author="Frederick Altrock",
+    author_email="f_altr02@uni-muenster.de",
+    packages={'net_plotter': 'net_plotter'}, 
+    ext_modules=ext_modules,
+    install_requires=[
+        'numpy',
+    ],
+    python_requires='>=3.6',
 )

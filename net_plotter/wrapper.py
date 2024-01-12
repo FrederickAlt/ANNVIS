@@ -1,10 +1,15 @@
 import ctypes
 from ctypes import c_double, c_int32
 import numpy as np
+import os
 
 # Load the shared library
-my_library = ctypes.CDLL('./test.cpython-311-x86_64-linux-gnu.so')
+lib_name = 'test.cpython-311-x86_64-linux-gnu.so'
+lib_path = os.path.join(os.path.dirname(__file__), lib_name)
+my_library = ctypes.CDLL(lib_path)
 
+
+# returns the generated lines as a numpy array and the layers the line corresponds to as a numpy array
 def generateLines(net):
     # Convert net parameters to ctypes
     arrays = [p.detach().contiguous().numpy().astype(np.float64) for p in net.parameters()]
