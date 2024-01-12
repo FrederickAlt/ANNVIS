@@ -41,25 +41,26 @@ std::pair<double,double> intersect_lines(Line& l1, Line& l2)
     return std::pair<double,double>(t1,t2);
 }
 
-std::pair<Point*,Point*> find_intersection_with_poly(Line& l, Polygone* poly){
+std::pair<std::pair<Point*,int>,std::pair<Point*,int>> find_intersection_with_poly(Line& l, Polygone* poly){
     
-    static deque<Point*> visited_points;
+    static deque<std::pair<Point*,int>> visited_points;
     visited_points.clear();
 
-    list<Point*>::iterator it = poly->adj_points.begin();
+    list<std::pair<Point*,int>>::iterator it = poly->adj_points.begin();
     bool terminate = false;
     
     do
     {
-        Line edge = poly->get_line(it);
+        int prevPointLayer = (*it).second;
+        Line edge = poly->get_line(it); //this increases the iterator
         if(it == poly->adj_points.begin())
             terminate = true;
         auto [t_l,t_edge] = intersect_lines(l, edge);
         
         if(t_edge <= 1 && t_edge >=0){
             points.emplace_back(edge.eval(t_edge));
-            visited_points.push_back(&points.back());
-            poly->adj_points.insert(it, &points.back());
+            visited_points.push_back(std::pair(&points.back(), prevPointLayer));
+            poly->adj_points.insert(it,std::pair(&points.back(), prevPointLayer));
             points.back().val = poly->L.eval(points.back().pos);
         }
     } while(!terminate);
@@ -67,39 +68,41 @@ std::pair<Point*,Point*> find_intersection_with_poly(Line& l, Polygone* poly){
         if(visited_points.size() == 1){            
             points.pop_back();
         }
-        return {};
+        return {{0,0},{0,0}};
     }
     #if DEBUG==2
     if(visited_points.size() > 2){
-        std::cout << "Warning: Intersection with more than two points occured or not 2 intersected edges." << std::endl;              
+        std::wcout << "Warning: Intersection with more than two points occured or not 2 intersected edges." << std::endl;              
     }
     #endif
     return {visited_points[0], visited_points[1]};
 }
 
-void cut_polygone(Polygone*poly2cut, int row)
+void cut_polygone(Polygone*poly2cut, int row, int layer)
 {   
     static Line l;
     l = poly2cut->L.find_level_set(row);
     auto [p1,p2] = find_intersection_with_poly(l, poly2cut);
 
-    if(!p1)
+    if(!p1.first)
         return;
 
     auto p1_it = std::find(poly2cut->adj_points.begin(), poly2cut->adj_points.end(), p1);
-    auto p2_it = std::find(poly2cut->adj_points.begin(), poly2cut->adj_points.end(), p2);
+    auto p2_it = std::find(poly2cut->adj_points.begin(), poly2cut->adj_points.end(),  p2);
 
     polygones.emplace_back();
     Polygone* pnewPoly = &polygones.back();
 
-    iterate_circular(p1_it, p2_it, poly2cut->adj_points, [&](Point* p){
+    iterate_circular(p1_it, p2_it, poly2cut->adj_points, [&](std::pair<Point*,int> p){
         pnewPoly->adj_points.push_back(p);
-    });        
+    });
+    pnewPoly->adj_points.back().second = layer;    
 
-    list<Point*>& new_adj_points = *(new list<Point*>());
-    iterate_circular(p2_it, p1_it, poly2cut->adj_points, [&](Point* p){
+    list<std::pair<Point*,int>>& new_adj_points = *(new list<std::pair<Point*,int>>());
+    iterate_circular(p2_it, p1_it, poly2cut->adj_points, [&](std::pair<Point*,int> p){
         new_adj_points.push_back(p);
     });
+    new_adj_points.back().second = layer;
 
     pnewPoly->L = poly2cut->L;
     
@@ -107,12 +110,12 @@ void cut_polygone(Polygone*poly2cut, int row)
     new (poly2cut) Polygone(poly2cut->L, std::move(new_adj_points));
 }
 
-Line Polygone::get_line(list<Point*>::iterator& it) 
+Line Polygone::get_line(list<std::pair<Point*, int>>::iterator& it) 
 {    
-    std::pair<double,double> b = {(*it)->pos[0],(*it)->pos[1]};
+    std::pair<double,double> b = {(*it).first->pos[0],(*it).first->pos[1]};
     if(++it == adj_points.end())
         it = adj_points.begin();
-    std::pair<double,double> v = {(*it)->pos[0]-b.first, (*it)->pos[1]-b.second};
+    std::pair<double,double> v = {(*it).first->pos[0]-b.first, (*it).first->pos[1]-b.second};
     return Line{v, b};
 }
 

@@ -191,3 +191,6 @@ void construct_initial_poly(double** buffers,int32_t** shapes,double x_min, doub
 void display_progress(int current, int total, int layer);
 
 void print_header();
+
+template<typename T>
+bool isZero(T val){return val < PRECISION && val > -PRECISION;}

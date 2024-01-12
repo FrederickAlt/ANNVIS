@@ -23,7 +23,7 @@ void construct_initial_poly(double** buffers,int32_t** shapes,double x_min, doub
     //construct the initial polygone
     Matrix W(shapes[0][0],shapes[0][1],buffers[0]);
     Vector b(shapes[1][0],buffers[1]);
-    list<Point*> point_pointers({&points[0], &points[1], &points[2], &points[3]});
+    list<std::pair<Point*,int>> point_pointers({{&points[0],0} , {&points[1],0} , {&points[2],0} , {&points[3],0}});
     Polygone p = Polygone(affine_linear(W,b),std::move(point_pointers));
         
     polygones.push_back(std::move(p));
@@ -34,7 +34,7 @@ bool evaluates_to_zero(Polygone* poly, int row){
     double max = -std::numeric_limits<double>::max();
     for (auto& p : poly->adj_points)
     {
-        double val = p->val[row];
+        double val = p.first->val[row];
         if (val < min)
         {
             min = val;
@@ -54,6 +54,7 @@ bool evaluates_to_zero(Polygone* poly, int row){
 }
 
 void print_header() {
+    #ifndef DEBUG
     const int progress_bar_width = 50;
     const int layer_width = 8;
     const int polygones_width = 13;
@@ -77,6 +78,7 @@ void print_header() {
                + std::wstring(progress_bar_width, L'─') + L"┼"
                + std::wstring(polygones_width, L'─') + L"┼"
                + std::wstring(points_width, L'─') + L"┨\n";
+    #endif
 }
 
 void display_progress(int current, int total, int layer) {

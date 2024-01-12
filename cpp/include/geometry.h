@@ -11,12 +11,13 @@ struct Point;
 struct Polygone;
 
 struct Polygone {
-    list<Point*> adj_points;
+    //The int is a dirty way of remembering to which layer the line starting at this point belongs
+    list<std::pair<Point*, int32_t>> adj_points;
     affine_linear L;
-    Polygone(affine_linear L, list<Point*> points) : adj_points(std::move(points)), L(std::move(L)) {}
+    Polygone(affine_linear L, list<std::pair<Point*, int>> points) : adj_points(std::move(points)), L(std::move(L)) {}
     Polygone() :adj_points() {};
 
-    Line get_line(list<Point *>::iterator& it);
+    Line get_line(list<std::pair<Point*, int>>::iterator& it);
 };
 
 struct Point {
@@ -33,6 +34,6 @@ struct Line{
     Vector eval(double t) const;
 };
 
-void cut_polygone(Polygone*p, int row);
+void cut_polygone(Polygone*p, int row, int layer);
 
 #endif

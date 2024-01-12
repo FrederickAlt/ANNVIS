@@ -13,7 +13,6 @@ if '--debug' in sys.argv:
         DEBUG_LEVEL = int(sys.argv[idx + 1])
     else:
         print("No debug level specified, defaulting to 0")
-        DEBUG_LEVEL = 0
     sys.argv.pop(idx)
     sys.argv.pop(idx) #pop --debug and the level
 if '--noWarnings' in sys.argv:

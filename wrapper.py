@@ -25,7 +25,9 @@ def generateLines(net):
         raise Exception("Error generating lines")
 
     # Retrieve the line array from the C++ library
-    arr = np.empty((num_lines, 2, 2), dtype=np.float64)
-    my_library.populateLineArray(arr.ctypes.data_as(ctypes.POINTER(c_double)))
+    lineArray = np.empty((num_lines, 2, 2), dtype=np.float64)
+    layers = np.empty((num_lines), dtype=np.int32)
+    #my_library.populateLineArray(arr.ctypes.data_as(ctypes.POINTER(c_double)))
+    my_library.populateLineArrayWithLayers(lineArray.ctypes.data_as(ctypes.POINTER(c_double)), layers.ctypes.data_as(ctypes.POINTER(c_int32)))
 
-    return arr.astype(np.float32)
+    return lineArray.astype(np.float32),layers

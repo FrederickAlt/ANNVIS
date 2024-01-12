@@ -7,9 +7,9 @@
 #include "neural_network.h"
 Neural_Network nn;
 #ifdef DEBUG
-    #define DEBUG_COUT std::cout
+    #define DEBUG_COUT std::wcout
 #else
-    #define DEBUG_COUT 0 && std::cout
+    #define DEBUG_COUT 0 && std::wcout
 #endif
 
 deque<Point> points;
@@ -20,15 +20,15 @@ int total_steps = 0, cur_step = 0;
 void compare_to_neural_net(Polygone& p,int layer, int row=-1, bool preact=false){
     for(auto& point : p.adj_points){            
             if(row>=0){
-                double target = nn.evaluate(point->pos, layer,preact)[row];
-                if(fabs(p.L.eval(point->pos,row) - target) > PRECISION){
-                    throw std::invalid_argument("approximation is wrong, target: " + std::to_string(target) + " actual: " + std::to_string(p.L.eval(point->pos,0)));
+                double target = nn.evaluate(point.first->pos, layer,preact)[row];
+                if(fabs(p.L.eval(point.first->pos,row) - target) > PRECISION){
+                    throw std::invalid_argument("approximation is wrong, target: " + std::to_string(target) + " actual: " + std::to_string(p.L.eval(point.first->pos,0)));
                 }
             }
             else
             {
-                Vector target = nn.evaluate(point->pos, layer,preact);
-                Vector approx = p.L.eval(point->pos);
+                Vector target = nn.evaluate(point.first->pos, layer,preact);
+                Vector approx = p.L.eval(point.first->pos);
                 if(!(approx - target).bounded_by(PRECISION)){
                     throw std::invalid_argument("approximation is wrong");
                 }
@@ -45,9 +45,11 @@ void update_affine_linears(int** shapes, double** buf, int layer){
     Matrix nextWeights(next_rows, next_cols, buf[layer*2]);
     Vector nextBias(next_cols, buf[layer*2+1]);
 
+    //for the progress bar to be somewhat accurate
     double factor = (double)rows / polygones.size(), counter = 1;
 
     for(Polygone& p : polygones){
+        //progress bar
         #ifndef DEBUG
         if(counter >= 1){
             counter -= 1;
@@ -59,9 +61,9 @@ void update_affine_linears(int** shapes, double** buf, int layer){
         for(int row = 0; row < rows; row++){
             double val;
             for(auto& corner : p.adj_points){
-                val = corner->val[row];
+                val = corner.first->val[row];
                 //not sufficient to determine weither poly is positive or negative
-                if(-PRECISION < val and val < PRECISION){
+                if(isZero(val)){
                     continue;
                 }                
                 else if(val < -PRECISION){
@@ -71,11 +73,11 @@ void update_affine_linears(int** shapes, double** buf, int layer){
                 goto UNAMBIGUOUS;
             }
             //this is close to impossible and will only happen if there are polys with the size of PRECISION
-            throw std::runtime_error("Affline Linear could not be constructed from corner point values.");
+            throw std::runtime_error("Affline Linear could not be constructed from corner point values. This can happen due to floating point imprecisions.");
             UNAMBIGUOUS:;
             #if DEBUG>=1
             for(auto& corner : p.adj_points){
-                if(p.L.eval(corner->pos,row) < -PRECISION){                    
+                if(p.L.eval(corner.first->pos,row) < -PRECISION){                    
                     throw std::runtime_error("Affline Linear evaluated to negative.");      
                 }
             }
@@ -84,7 +86,6 @@ void update_affine_linears(int** shapes, double** buf, int layer){
         #if DEBUG>= 2
         //check that the corners evaluate correctly        
         compare_to_neural_net(p,layer);
-        std::cout << "post approximation is correct" << std::endl;
         #endif
         
         p.L = nextWeights * p.L + nextBias;
@@ -96,7 +97,6 @@ void update_affine_linears(int** shapes, double** buf, int layer){
         #if DEBUG>= 2
         //check that the corners evaluate correctly        
         compare_to_neural_net(p,layer+1, -1,true);        
-        std::cout << "pre approximation is correct" << std::endl;
         #endif        
     }
 }
@@ -108,7 +108,7 @@ bool evaluates_to_zero(const affine_linear& L, const Line& l, int row){
         double res = L.eval(v,row);
         if(fabs(res) > PRECISION)
         {
-            std::cout << "affine linear function evaluated to " << res << std::endl;
+            std::wcout << "affine linear function evaluated to " << res << std::endl;
             return false;
         }
     }
@@ -121,7 +121,7 @@ bool evaluates_to_zero(const Line& l, int row, int layer){
         double res = nn.evaluate(v,layer,true)[row];
         if(fabs(res) > PRECISION)
         {
-            std::cout << "neural net evaluated to " << res << std::endl;
+            std::wcout << "neural net evaluated to " << res << std::endl;
             return false;
         }
     }
@@ -138,11 +138,11 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
     points.clear();
     polygones.clear();
     if (num_arrays < 4) {
-        std::cout << "num_arrays must be at least 4 to represent a valid neural Network" << std::endl;
+        std::wcout << "num_arrays must be at least 4 to represent a valid neural Network" << std::endl;
         return -1;
     }
     if(num_arrays % 2 != 0){
-        std::cout << "num_arrays must be even" << std::endl;
+        std::wcout << "num_arrays must be even" << std::endl;
         return -1;
     }
     construct_initial_poly(buffers,shapes,x_min,x_max,y_min,y_max);
@@ -177,27 +177,41 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
             for(size_t i = 0; i < initial_size; i++){
                 if(evaluates_to_zero(&polygones[i],row)){
                     //cut these polygones, update new intersection points value
-                    cut_polygone(&polygones[i], row);
+                    cut_polygone(&polygones[i], row,h);
+                    #if DEBUG>= 2
+                    for(auto polygone : polygones){
+                        for(auto& point : polygone.adj_points){
+                            if(point.second == -1){
+                                std::wcout << "(";
+                                for(auto& point2 : polygone.adj_points){
+                                    std::wcout << point2.second << ", ";
+                                }
+                                std::wcout << ")" << std::endl;
+                                throw std::runtime_error("layer labeling went wrong");
+                            }
+                        }
+                    }
+                    #endif
                 }
             }
         }
         if(h < hidden_layers){            
-            DEBUG_COUT << "updating affine linear functions" << std::endl;            
+            DEBUG_COUT << "updating affine linear functions" << std::endl;
             update_affine_linears(shapes, buffers,h);
         }
         #if DEBUG>= 2
         else{
         //check that the corners evaluate correctly           
             for(auto& poly : polygones){
-                for(int row = 0; row < (*poly.adj_points.begin())->val.rows(); row++){
+                for(int row = 0; row < (*poly.adj_points.begin()).first->val.rows(); row++){
                     bool negative = false;
                     bool positive = false;
                     for(auto point : poly.adj_points){
 
-                        if(point->val[0] < -PRECISION){
+                        if(point.first->val[0] < -PRECISION){
                             negative = true;
                         }
-                        else if(point->val[0] > PRECISION){
+                        else if(point.first->val[0] > PRECISION){
                             positive = true;
                         }
                     }
@@ -222,7 +236,7 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
     #if DEBUG
     }
     catch(std::exception& e){
-        std::cout << e.what() << std::endl;
+        std::wcout << e.what() << std::endl;
         return -1;
     } catch(...) {
         std::cerr << "An unknown error occurred!" << std::endl;
@@ -236,16 +250,47 @@ extern "C" void populateLineArray(double* buffer){
     int line_index = 0;
     for(auto& poly : polygones){
         auto point_it = poly.adj_points.begin();
-        buffer[line_index * 4 + 0] = (*point_it)->pos[0];
-        buffer[line_index * 4 + 1] = (*point_it)->pos[1];
+        buffer[line_index * 4 + 0] = (*point_it).first->pos[0];
+        buffer[line_index * 4 + 1] = (*point_it).first->pos[1];
         for(point_it++; point_it != poly.adj_points.end(); point_it++){
-            buffer[line_index * 4 + 2] = (*point_it)->pos[0];
-            buffer[line_index * 4 + 3] = (*point_it)->pos[1];
+            buffer[line_index * 4 + 2] = (*point_it).first->pos[0];
+            buffer[line_index * 4 + 3] = (*point_it).first->pos[1];
             line_index++;
-            buffer[line_index * 4 + 0] = (*point_it)->pos[0];
-            buffer[line_index * 4 + 1] = (*point_it)->pos[1];
+            buffer[line_index * 4 + 0] = (*point_it).first->pos[0];
+            buffer[line_index * 4 + 1] = (*point_it).first->pos[1];
         }
-        buffer[line_index * 4 + 2] = (*poly.adj_points.begin())->pos[0];
-        buffer[line_index * 4 + 3] = (*poly.adj_points.begin())->pos[1];
+        buffer[line_index * 4 + 2] = (*poly.adj_points.begin()).first->pos[0];
+        buffer[line_index * 4 + 3] = (*poly.adj_points.begin()).first->pos[1];
+    }
+}
+
+extern "C" void populateLineArrayWithLayers(double* buffer, int* layer){
+
+    int line_index = 0;
+    for(auto& poly : polygones){
+        auto point_it = poly.adj_points.begin();
+        buffer[line_index * 4 + 0] = (*point_it).first->pos[0];
+        buffer[line_index * 4 + 1] = (*point_it).first->pos[1];
+        layer[line_index] = (*point_it).second;
+        #if DEBUG>= 2
+        if((*point_it).second == -1){
+            throw std::runtime_error("layer labeling went wrong");
+        }
+        #endif
+        for(point_it++; point_it != poly.adj_points.end(); point_it++){
+            buffer[line_index * 4 + 2] = (*point_it).first->pos[0];
+            buffer[line_index * 4 + 3] = (*point_it).first->pos[1];
+            line_index++;
+            buffer[line_index * 4 + 0] = (*point_it).first->pos[0];
+            buffer[line_index * 4 + 1] = (*point_it).first->pos[1];
+            layer[line_index] = (*point_it).second;
+            #if DEBUG>= 2
+        if((*point_it).second == -1){
+            throw std::runtime_error("layer labeling went wrong");
+        }
+        #endif
+        }
+        buffer[line_index * 4 + 2] = (*poly.adj_points.begin()).first->pos[0];
+        buffer[line_index * 4 + 3] = (*poly.adj_points.begin()).first->pos[1];
     }
 }
