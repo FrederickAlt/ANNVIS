@@ -44,7 +44,8 @@ bool evaluates_to_zero(Polygone* poly, int row){
             max = val;
         }
     }
-    if (signum(max) != signum(min) or max==0 or min == 0)
+    // returns false if all corners are 0, then there is nothing to do
+    if (signum(max) != signum(min) or (isZero(max) xor iszero(min)))
         return true;
     #if DEBUG==2
     if(max > 1e10 or min < -1e10)

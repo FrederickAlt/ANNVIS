@@ -2,15 +2,18 @@ import ctypes
 from ctypes import c_double, c_int32
 import numpy as np
 import os
+import torch
 
 # Load the shared library
 lib_name = 'test.cpython-311-x86_64-linux-gnu.so'
 lib_path = os.path.join(os.path.dirname(__file__), lib_name)
 my_library = ctypes.CDLL(lib_path)
 
-
-# returns the generated lines as a numpy array and the layers the line corresponds to as a numpy array
-def generateLines(net):
+# Compute the Polygones for the given network
+def computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
+    for l in net.children():
+        if not isinstance(l, torch.nn.Linear) and not isinstance(l, torch.nn.ReLU):
+            print('\033[93m' + f"Warning: The model has a maybe unsupported structure. The child module {l} may be incorrectly handled by the plotter." + '\033[0m')
     # Convert net parameters to ctypes
     arrays = [p.detach().contiguous().numpy().astype(np.float64) for p in net.parameters()]
     shapes_c = [arr.reshape(arr.shape[0], -1).ctypes.shape_as(c_int32) for arr in arrays]
@@ -21,14 +24,15 @@ def generateLines(net):
     shapes_ptr = (ctypes.POINTER(c_int32) * num_arrays)(*shapes_c)
     buffers_ptr = (ctypes.POINTER(c_double) * num_arrays)(*buffer_list)
 
-    # Call the C++ function
-        
-    num_lines = my_library.generate_lines(num_arrays, shapes_ptr, buffers_ptr, c_double(-10), c_double(10), c_double(-10), c_double(10))
+    # Call the C++ function        
+    err = not my_library.generate_polys(num_arrays, shapes_ptr, buffers_ptr, c_double(x_min), c_double(x_max), c_double(y_min), c_double(y_max))
 
-
-    if num_lines < 0:
+    if err:
         raise Exception("Error generating lines")
 
+# returns the generated lines as a numpy array and the layers the line corresponds to as a numpy array
+def getLines():
+    num_lines = my_library.getLineCount()
     # Retrieve the line array from the C++ library
     lineArray = np.empty((num_lines, 2, 2), dtype=np.float64)
     layers = np.empty((num_lines), dtype=np.int32)
@@ -36,3 +40,16 @@ def generateLines(net):
     my_library.populateLineArrayWithLayers(lineArray.ctypes.data_as(ctypes.POINTER(c_double)), layers.ctypes.data_as(ctypes.POINTER(c_int32)))
 
     return lineArray.astype(np.float32),layers
+
+def getPolys():
+    num_polys = my_library.getPolyCount()
+    # Retrieve the line array from the C++ library
+    polySizes = np.empty((num_polys), dtype=np.int32)
+    my_library.populatePolySizes(polySizes.ctypes.data_as(ctypes.POINTER(c_int32)))
+    polys = []
+    for i in range(num_polys):
+        polys.append(np.empty((polySizes[i], 2), dtype=np.float64))
+    polys_pointers = (ctypes.POINTER(ctypes.c_double) * num_polys)(*[np.ctypeslib.as_ctypes(poly.flatten()) for poly in polys])
+    my_library.populatePolyArray(polys_pointers)
+    return polys
+    

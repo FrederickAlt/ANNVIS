@@ -91,9 +91,9 @@ void update_affine_linears(int** shapes, double** buf, int layer){
         p.L = nextWeights * p.L + nextBias;
 
         //also extremely unlikely but would also need special handling in the algorithm so just throw
-        if(p.L.W == 0){
-            throw std::invalid_argument("Matrix is zero");
-        }        
+        // if(p.L.W == 0){
+        //     throw std::invalid_argument("Matrix is zero");
+        // }
         #if DEBUG>= 2
         //check that the corners evaluate correctly        
         compare_to_neural_net(p,layer+1, -1,true);        
@@ -129,21 +129,19 @@ bool evaluates_to_zero(const Line& l, int row, int layer){
 }
 #endif
 
-extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buffers, double x_min, double x_max, double y_min, double y_max) {
-    #if DEBUG
-    try{        
-    #endif
+extern "C" int generate_polys(int32_t num_arrays, int32_t** shapes, double** buffers, double x_min, double x_max, double y_min, double y_max) {
+    try{  
     nn = Neural_Network(num_arrays, shapes, buffers);
     //clear all the data from the previous run
     points.clear();
     polygones.clear();
     if (num_arrays < 4) {
         std::wcout << "num_arrays must be at least 4 to represent a valid neural Network" << std::endl;
-        return -1;
+        return 1;
     }
     if(num_arrays % 2 != 0){
         std::wcout << "num_arrays must be even" << std::endl;
-        return -1;
+        return 2;
     }
     construct_initial_poly(buffers,shapes,x_min,x_max,y_min,y_max);
 
@@ -225,15 +223,11 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
         }
         #endif 
     }
-    std::wcout << std::endl;
+    #ifdef PROGRESSBAR
+        std::wcout << std::endl;
+    #endif
 
-    int lines_generated = 0;
-    for(auto& poly : polygones){
-        lines_generated += poly.adj_points.size();
-    }
-
-    return lines_generated;
-    #if DEBUG
+    return 3;
     }
     catch(std::exception& e){
         std::wcout << e.what() << std::endl;
@@ -242,7 +236,14 @@ extern "C" int generate_lines(int32_t num_arrays, int32_t** shapes, double** buf
         std::cerr << "An unknown error occurred!" << std::endl;
         return -2; // Return a non-zero exit code to indicate an error
     }
-    #endif
+}
+
+extern "C" int getLineCount(){
+    int lines_generated = 0;
+    for(auto& poly : polygones){
+        lines_generated += poly.adj_points.size();
+    }
+    return lines_generated;
 }
 
 extern "C" void populateLineArray(double* buffer){
@@ -294,3 +295,25 @@ extern "C" void populateLineArrayWithLayers(double* buffer, int* layer){
         buffer[line_index * 4 + 3] = (*poly.adj_points.begin()).first->pos[1];
     }
 }
+
+extern "C" int getPolyCount(){
+    return polygones.size();
+}
+
+extern "C" int populatePolySizes(int* sizes){
+    for(int i = 0; i < polygones.size(); i++){
+        sizes[i] = polygones[i].adj_points.size();
+    }
+}
+
+extern "C" void populatePolyArray(double** buffer){
+    for(int i = 0; i < polygones.size(); i++){
+        double* point_buf = buffer[i];
+        for(auto& point : polygones[i].adj_points){
+            point_buf[0] = point.first->pos[0];
+            point_buf[1] = point.first->pos[1];
+            point_buf += 2;            
+        }
+    }
+}
+ 

@@ -1,2 +1,2 @@
-from .wrapper import generateLines
-from videoCreator import createVideo
+from .wrapper import computePolys, getLines, getPolys
+from .videoCreator import createVideo

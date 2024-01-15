@@ -7,6 +7,10 @@ WARNINGS = True
 PROGRESSBAR = True
 PRECISION = 1e-10
 
+if '--silent' in sys.argv:
+    PROGRESSBAR = False
+    sys.argv.remove('--silent')
+
 if '--debug' in sys.argv:
     idx = sys.argv.index('--debug')
     if len(sys.argv) > idx + 1:
@@ -36,7 +40,7 @@ if DEBUG_LEVEL:
     flags += ['-fno-inline', '-fno-inline-small-functions', '-fno-inline-functions']  # Enable sanitizers
     libraries = ['X11']
 else:
-    flags.append('-Ofast')  # Optimize code in non-debug mode
+    flags.append('-O0')  # Optimize code in non-debug mode
 
 if not WARNINGS:
     flags.append('-w')  # Suppress all warnings
