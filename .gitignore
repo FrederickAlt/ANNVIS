@@ -5,9 +5,6 @@ build/
 *.py[cod]
 *$py.class
 
-# C extensions
-*.so
-
 *.png
 *.mp4
 
