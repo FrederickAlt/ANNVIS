@@ -1,0 +1,80 @@
+from .wrapper import computePolys, getLines, getPolys
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.collections import LineCollection, PolyCollection
+import torch
+import matplotlib.colors as mcolors
+
+def _vector_to_rgb(vector):
+    # Calculate the angle (hue) and magnitude (brightness) of the vector
+    hue = np.arctan2(vector[1], vector[0]) / (2 * np.pi) + 0.5
+    brightness = np.linalg.norm(vector)
+
+    # Convert hue and magnitude to RGB using HSV color space
+    color = mcolors.hsv_to_rgb([hue, 1, brightness])
+
+    return color
+
+# Plot the gradients of the network as Background
+def plotGradients(net):
+    computePolys(net)
+    lines, layer_labels = getLines()
+    polys = getPolys()
+    N = max(layer_labels)
+    color_pallet = plt.get_cmap('hsv')(np.linspace(0, 1, N+1))
+    line_colors = [color_pallet[i] for i in layer_labels]
+    line_segments = [((line[0][0], line[0][1]), (line[1][0], line[1][1])) for line in lines]
+    lc = LineCollection(line_segments, colors=line_colors, linewidths=1)
+    fig, ax = plt.subplots()
+    ax.add_collection(lc)
+    ax.set_xlim(-10, 10)
+    ax.set_ylim(-10, 10)
+    ax.axis('off')
+    poly_collection = PolyCollection(polys, edgecolor='black')
+    # Assign different colors to each polygon
+    colors = []
+    vectors = []
+    for p in polys:
+        with torch.no_grad():        
+            t = torch.tensor(np.mean(p,axis=0),requires_grad=True,dtype=torch.float32)
+        net(t).backward()
+        vectors.append(t.grad.numpy())
+        t.grad = None
+
+    max_mag = max([np.linalg.norm(v) for v in vectors])
+    vectors = [v/max_mag for v in vectors]
+    colors = [_vector_to_rgb(v) for v in vectors]
+
+    poly_collection.set_color(colors)
+
+    ax.add_collection(poly_collection)
+    ax.autoscale_view()
+    plt.show()
+
+# Plot the network as a graph with the predicted output as the background
+def plotNetwork(net):
+    computePolys(net)
+    lines, layer_labels = getLines()
+    N = max(layer_labels)
+    color_pallet = plt.get_cmap('hsv')(np.linspace(0, 1, N+1))
+    line_colors = [color_pallet[i] for i in layer_labels]
+    line_segments = [((line[0][0], line[0][1]), (line[1][0], line[1][1])) for line in lines]
+    lc = LineCollection(line_segments, colors=line_colors, linewidths=1)
+    fig, ax = plt.subplots()
+    ax.add_collection(lc)
+    ax.set_xlim(-10, 10)
+    ax.set_ylim(-10, 10)
+    ax.axis('off')
+
+    # Plot the output of the network as the background
+    x = torch.linspace(-10, 10, 1000)
+    y = torch.linspace(-10, 10, 1000)
+    X, Y = torch.meshgrid(x, y)
+    XY = torch.stack([X, Y], dim=2)
+    Z = net(XY).detach().numpy()
+    Z = np.squeeze(Z)
+    ax.imshow(Z, extent=[-10, 10, -10, 10], cmap='jet')
+    plt.show()
+    
+    
+    
