@@ -16,7 +16,7 @@ def _vector_to_rgb(vector):
     return color
 
 # Plot the gradients of the network as Background
-def plotGradients(net):
+def plotGradients(net, show = True):
     computePolys(net)
     lines, layer_labels = getLines()
     polys = getPolys()
@@ -49,10 +49,11 @@ def plotGradients(net):
 
     ax.add_collection(poly_collection)
     ax.autoscale_view()
-    plt.show()
+    if show:
+        plt.show()
 
 # Plot the network as a graph with the predicted output as the background
-def plotNetwork(net):
+def plotNetwork(net,show = True):
     computePolys(net)
     lines, layer_labels = getLines()
     N = max(layer_labels)
@@ -79,5 +80,6 @@ def plotNetwork(net):
     Z = y.detach().numpy().reshape(XX.shape)
     
     plt.contourf(XX, YY, Z, 100)
-    plt.show()
+    if show:
+        plt.show()
     
