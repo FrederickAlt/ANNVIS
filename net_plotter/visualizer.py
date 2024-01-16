@@ -4,6 +4,7 @@ import numpy as np
 from matplotlib.collections import LineCollection, PolyCollection
 import torch
 import matplotlib.colors as mcolors
+from torch.func import grad
 
 def _vector_to_rgb(vector):
     # Calculate the angle (hue) and magnitude (brightness) of the vector
@@ -15,6 +16,7 @@ def _vector_to_rgb(vector):
 
     return color
 
+@torch.no_grad()
 def plotPolys(net,ax = None, coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10):
     _computePolys(net, x_min, x_max, y_min, y_max)
     lines, layer_labels = getLines(net,call_computePolys=False)
@@ -34,8 +36,9 @@ def plotPolys(net,ax = None, coloredLines = True, x_min=-10, x_max=10, y_min=-10
     ax.axis('off')
 
 # Plot the gradients of the network as Background
+@torch.no_grad()
 def plotGradients(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10):
-    assert len(net(torch.zeros((2))))==0, "The network must have an output dimension of 1"
+    assert len(net(torch.zeros((2))).shape)==0, "The network must have an output dimension of 1"
     _computePolys(net, x_min, x_max, y_min, y_max)
     lines, layer_labels = getLines(net,call_computePolys=False)
     polys = getPolys(net,call_computePolys=False)
@@ -58,11 +61,8 @@ def plotGradients(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min
     colors = []
     vectors = []
     for p in polys:
-        with torch.no_grad():        
-            t = torch.tensor(np.mean(p,axis=0),requires_grad=True,dtype=torch.float32)
-        net(t).backward()
-        vectors.append(t.grad.numpy())
-        t.grad = None
+        t = torch.tensor(np.mean(p,axis=0),requires_grad=True,dtype=torch.float32)
+        vectors.append(grad(net)(t).numpy())
 
     max_mag = max([np.linalg.norm(v) for v in vectors])
     max_mag = max_mag if max_mag != 0 else 1
@@ -75,8 +75,9 @@ def plotGradients(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min
     ax.autoscale_view()
 
 # Plot the network as a graph with the predicted output as the background
+@torch.no_grad()
 def plotNetwork(net,loss=lambda x : x, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10):
-    assert len(net(torch.zeros((2))))==0, "The network must have an output dimension of 1"
+    assert len(net(torch.zeros((2))).shape)==0, "The network must have an output dimension of 1"
     _computePolys(net, x_min, x_max, y_min, y_max)
     lines, layer_labels = getLines(net,call_computePolys=False)
     N = max(layer_labels)
@@ -94,9 +95,11 @@ def plotNetwork(net,loss=lambda x : x, ax = None,coloredLines = True, x_min=-10,
     ax.set_ylim(y_min, y_max)
     ax.axis('off')
 
+    spacing = min(x_max - x_min, y_max - y_min) / 100
+
     # Plot the output of the network as the background
-    XX, YY = np.meshgrid(np.arange(-10, 10, .1),
-                            np.arange(-10, 10, .1))
+    XX, YY = np.meshgrid(np.arange(x_min, x_max, spacing),
+                            np.arange(x_min, x_max, spacing))
 
     data = np.hstack((XX.ravel().reshape(-1, 1), 
                         YY.ravel().reshape(-1, 1)))

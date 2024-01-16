@@ -13,7 +13,12 @@ my_library = ctypes.CDLL(lib_path)
 def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
     for l in net.children():
         if not isinstance(l, torch.nn.Linear) and not isinstance(l, torch.nn.ReLU):
-            print('\033[93m' + f"Warning: The model has a maybe unsupported structure. The child module {l} may be incorrectly handled by the plotter." + '\033[0m')
+            if isinstance(l, torch.nn.Sequential):
+                for l2 in l.children():
+                    if not isinstance(l2, torch.nn.Linear) and not isinstance(l2, torch.nn.ReLU):
+                        print('\033[93m' + f"Warning: The model has a maybe unsupported structure. The child module {l2} may be incorrectly handled by the plotter." + '\033[0m')
+            else:
+                print('\033[93m' + f"Warning: The model has a maybe unsupported structure. The child module {l} may be incorrectly handled by the plotter." + '\033[0m')
     # Convert net parameters to ctypes
     arrays = [p.detach().contiguous().numpy().astype(np.float64) for p in net.parameters()]
     shapes_c = [arr.reshape(arr.shape[0], -1).ctypes.shape_as(c_int32) for arr in arrays]
