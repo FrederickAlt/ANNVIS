@@ -15,14 +15,36 @@ def _vector_to_rgb(vector):
 
     return color
 
+def plotPolys(net,ax = None, coloredLines = True):
+    _computePolys(net)
+    lines, layer_labels = getLines(net,call_computePolys=False)
+    N = max(layer_labels)
+    if coloredLines:
+        color_pallet = plt.get_cmap('hsv')(np.linspace(0, 1, N+1))
+        line_colors = [color_pallet[i] for i in layer_labels]
+    else:
+        line_colors = ['black' for i in layer_labels]
+    line_segments = [((line[0][0], line[0][1]), (line[1][0], line[1][1])) for line in lines]
+    lc = LineCollection(line_segments, colors=line_colors, linewidths=1)
+    if ax is None:
+        fig, ax = plt.subplots()
+    ax.add_collection(lc)
+    ax.set_xlim(-10, 10)
+    ax.set_ylim(-10, 10)
+    ax.axis('off')
+
 # Plot the gradients of the network as Background
-def plotGradients(net, ax = None):
+def plotGradients(net, ax = None,coloredLines = True):
+    assert net.output_dim == 1, "The network must have an output dimension of 1"
     _computePolys(net)
     lines, layer_labels = getLines(net,call_computePolys=False)
     polys = getPolys(net,call_computePolys=False)
     N = max(layer_labels)
-    color_pallet = plt.get_cmap('hsv')(np.linspace(0, 1, N+1))
-    line_colors = [color_pallet[i] for i in layer_labels]
+    if coloredLines:
+        color_pallet = plt.get_cmap('hsv')(np.linspace(0, 1, N+1))
+        line_colors = [color_pallet[i] for i in layer_labels]
+    else:
+        line_colors = ['black' for i in layer_labels]
     line_segments = [((line[0][0], line[0][1]), (line[1][0], line[1][1])) for line in lines]
     lc = LineCollection(line_segments, colors=line_colors, linewidths=1)
     if ax is None:
@@ -52,12 +74,16 @@ def plotGradients(net, ax = None):
     ax.autoscale_view()
 
 # Plot the network as a graph with the predicted output as the background
-def plotNetwork(net,ax = None):
+def plotNetwork(net,loss=lambda x : x, ax = None,coloredLines = True):
+    assert net.output_dim == 1, "The network must have an output dimension of 1"
     _computePolys(net)
     lines, layer_labels = getLines(net,call_computePolys=False)
     N = max(layer_labels)
-    color_pallet = plt.get_cmap('hsv')(np.linspace(0, 1, N+1))
-    line_colors = [color_pallet[i] for i in layer_labels]
+    if coloredLines:
+        color_pallet = plt.get_cmap('hsv')(np.linspace(0, 1, N+1))
+        line_colors = [color_pallet[i] for i in layer_labels]
+    else:
+        line_colors = ['black' for i in layer_labels]
     line_segments = [((line[0][0], line[0][1]), (line[1][0], line[1][1])) for line in lines]
     lc = LineCollection(line_segments, colors=line_colors, linewidths=1)
     if ax is None:
