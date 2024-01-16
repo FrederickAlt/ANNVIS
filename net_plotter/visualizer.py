@@ -35,7 +35,7 @@ def plotPolys(net,ax = None, coloredLines = True):
 
 # Plot the gradients of the network as Background
 def plotGradients(net, ax = None,coloredLines = True):
-    assert net.output_dim == 1, "The network must have an output dimension of 1"
+    assert net(torch.zeros((2))).shape[0] == 1, "The network must have an output dimension of 1"
     _computePolys(net)
     lines, layer_labels = getLines(net,call_computePolys=False)
     polys = getPolys(net,call_computePolys=False)
@@ -75,7 +75,7 @@ def plotGradients(net, ax = None,coloredLines = True):
 
 # Plot the network as a graph with the predicted output as the background
 def plotNetwork(net,loss=lambda x : x, ax = None,coloredLines = True):
-    assert net.output_dim == 1, "The network must have an output dimension of 1"
+    assert net(torch.zeros((2))).shape[0] == 1, "The network must have an output dimension of 1"
     _computePolys(net)
     lines, layer_labels = getLines(net,call_computePolys=False)
     N = max(layer_labels)
