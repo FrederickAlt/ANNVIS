@@ -70,6 +70,7 @@ setup(
     ext_modules=ext_modules,
     install_requires=[
         'numpy',
+        'torch'
     ],
     python_requires='>=3.6',
 )
