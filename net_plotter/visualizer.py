@@ -15,8 +15,8 @@ def _vector_to_rgb(vector):
 
     return color
 
-def plotPolys(net,ax = None, coloredLines = True):
-    _computePolys(net)
+def plotPolys(net,ax = None, coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10):
+    _computePolys(net, x_min, x_max, y_min, y_max)
     lines, layer_labels = getLines(net,call_computePolys=False)
     N = max(layer_labels)
     if coloredLines:
@@ -29,14 +29,14 @@ def plotPolys(net,ax = None, coloredLines = True):
     if ax is None:
         fig, ax = plt.subplots()
     ax.add_collection(lc)
-    ax.set_xlim(-10, 10)
-    ax.set_ylim(-10, 10)
+    ax.set_xlim(x_min, x_max)
+    ax.set_ylim(y_min, y_max)
     ax.axis('off')
 
 # Plot the gradients of the network as Background
-def plotGradients(net, ax = None,coloredLines = True):
+def plotGradients(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10):
     assert len(net(torch.zeros((2))))==0, "The network must have an output dimension of 1"
-    _computePolys(net)
+    _computePolys(net, x_min, x_max, y_min, y_max)
     lines, layer_labels = getLines(net,call_computePolys=False)
     polys = getPolys(net,call_computePolys=False)
     N = max(layer_labels)
@@ -50,8 +50,8 @@ def plotGradients(net, ax = None,coloredLines = True):
     if ax is None:
         fig, ax = plt.subplots()
     ax.add_collection(lc)
-    ax.set_xlim(-10, 10)
-    ax.set_ylim(-10, 10)
+    ax.set_xlim(x_min, x_max)
+    ax.set_ylim(y_min, y_max)
     ax.axis('off')
     poly_collection = PolyCollection(polys, edgecolor='black')
     # Assign different colors to each polygon
@@ -65,6 +65,7 @@ def plotGradients(net, ax = None,coloredLines = True):
         t.grad = None
 
     max_mag = max([np.linalg.norm(v) for v in vectors])
+    max_mag = max_mag if max_mag != 0 else 1
     vectors = [v/max_mag for v in vectors]
     colors = [_vector_to_rgb(v) for v in vectors]
 
@@ -74,9 +75,9 @@ def plotGradients(net, ax = None,coloredLines = True):
     ax.autoscale_view()
 
 # Plot the network as a graph with the predicted output as the background
-def plotNetwork(net,loss=lambda x : x, ax = None,coloredLines = True):
+def plotNetwork(net,loss=lambda x : x, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10):
     assert len(net(torch.zeros((2))))==0, "The network must have an output dimension of 1"
-    _computePolys(net)
+    _computePolys(net, x_min, x_max, y_min, y_max)
     lines, layer_labels = getLines(net,call_computePolys=False)
     N = max(layer_labels)
     if coloredLines:
@@ -89,8 +90,8 @@ def plotNetwork(net,loss=lambda x : x, ax = None,coloredLines = True):
     if ax is None:
         fig, ax = plt.subplots()
     ax.add_collection(lc)
-    ax.set_xlim(-10, 10)
-    ax.set_ylim(-10, 10)
+    ax.set_xlim(x_min, x_max)
+    ax.set_ylim(y_min, y_max)
     ax.axis('off')
 
     # Plot the output of the network as the background
