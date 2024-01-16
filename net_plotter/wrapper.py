@@ -10,7 +10,7 @@ lib_path = os.path.join(os.path.dirname(__file__), lib_name)
 my_library = ctypes.CDLL(lib_path)
 
 # Compute the Polygones for the given network
-def computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
+def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
     for l in net.children():
         if not isinstance(l, torch.nn.Linear) and not isinstance(l, torch.nn.ReLU):
             print('\033[93m' + f"Warning: The model has a maybe unsupported structure. The child module {l} may be incorrectly handled by the plotter." + '\033[0m')
@@ -31,7 +31,9 @@ def computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
         raise Exception("Error generating lines")
 
 # returns the generated lines as a numpy array and the layers the line corresponds to as a numpy array
-def getLines():
+def getLines(net, call_computePolys = True):
+    if call_computePolys:
+        _computePolys(net)
     num_polys = my_library.getPolyCount()
     # Retrieve the line array from the C++ library
     polySizes = np.empty((num_polys), dtype=np.int32)
@@ -54,7 +56,9 @@ def getLines():
             lines.append((p1, p2))
     return lines,layer_labels
 
-def getPolys():
+def getPolys(net, call_computePolys = True):
+    if call_computePolys:
+        _computePolys(net)
     num_polys = my_library.getPolyCount()
     # Retrieve the line array from the C++ library
     polySizes = np.empty((num_polys), dtype=np.int32)

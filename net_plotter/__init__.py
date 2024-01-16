@@ -1,3 +1,3 @@
-from .wrapper import computePolys, getLines, getPolys
+from .wrapper import _computePolys, getLines, getPolys
 from .videoCreator import createVideo
 from .visualizer import plotGradients,plotNetwork
