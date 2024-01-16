@@ -67,14 +67,17 @@ def plotNetwork(net):
     ax.axis('off')
 
     # Plot the output of the network as the background
-    x = torch.linspace(-10, 10, 1000)
-    y = torch.linspace(-10, 10, 1000)
-    X, Y = torch.meshgrid(x, y)
-    XY = torch.stack([X, Y], dim=2)
-    Z = net(XY).detach().numpy()
-    Z = np.squeeze(Z)
-    ax.imshow(Z, extent=[-10, 10, -10, 10], cmap='jet')
+    XX, YY = np.meshgrid(np.arange(-10, 10, .1),
+                            np.arange(-10, 10, .1))
+
+    data = np.hstack((XX.ravel().reshape(-1, 1), 
+                        YY.ravel().reshape(-1, 1)))
+
+    data_t = torch.FloatTensor(data)
+    y = net(data_t)
+
+    Z = y.detach().numpy().reshape(XX.shape)
+    
+    plt.contourf(XX, YY, Z, 100)
     plt.show()
-    
-    
     
