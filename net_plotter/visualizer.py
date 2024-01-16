@@ -1,4 +1,4 @@
-from .wrapper import computePolys, getLines, getPolys
+from .wrapper import _computePolys, getLines, getPolys
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.collections import LineCollection, PolyCollection
@@ -17,7 +17,7 @@ def _vector_to_rgb(vector):
 
 # Plot the gradients of the network as Background
 def plotGradients(net, show = True):
-    computePolys(net)
+    _computePolys(net)
     lines, layer_labels = getLines()
     polys = getPolys()
     N = max(layer_labels)
@@ -54,7 +54,7 @@ def plotGradients(net, show = True):
 
 # Plot the network as a graph with the predicted output as the background
 def plotNetwork(net,show = True):
-    computePolys(net)
+    _computePolys(net)
     lines, layer_labels = getLines()
     N = max(layer_labels)
     color_pallet = plt.get_cmap('hsv')(np.linspace(0, 1, N+1))
