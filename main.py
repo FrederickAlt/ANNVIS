@@ -5,18 +5,19 @@ import matplotlib
 import os
 from net_plotter import createVideo,plotGradients,plotNetwork
 
+class substractWrapper(nn.Module):
+    def __init__(self, net):
+        super().__init__()
+        self.net = net
+
+    def forward(self, x):
+        out = self.net(x)
+        return out[:,1] - out[:,0]
+
+
 def main():
-    sigma = nn.Sigmoid
-    net1 = nn.Sequential(
-        nn.Linear(2, 4),
-        sigma(),
-        nn.Linear(4, 6),
-        sigma(),
-        nn.Linear(6, 2),
-        sigma()
-    )
     sigma = nn.ReLU
-    net2 = nn.Sequential(
+    net = nn.Sequential(
         nn.Linear(2, 8),
         sigma(),
         nn.Linear(8, 12),
@@ -25,7 +26,7 @@ def main():
         sigma()
     )
 
-    net = net2
+    combined = substractWrapper(net)
 
     loss_fn = nn.MSELoss()
 
@@ -50,11 +51,7 @@ def main():
     red = sampleSet[labels[:,0] == 1]
     blue = sampleSet[labels[:,1] == 1]
 
-    iters = 1e6
-    if net == net1:
-        iters = 5e5
-    if net == net2:
-        iters = 3e4
+    iters = 3e4
     losses = torch.zeros(int(iters))
     print("run SGD (%i iteration)" % iters)
     optimizer = torch.optim.SGD(net.parameters(), lr=.05)
@@ -65,10 +62,17 @@ def main():
             print(f"{iter/iters*100:.2f}%", end='\r')
             fig, ax = plt.subplots(figsize=(10, 10))
             ax.set_title(f"iteration {iter+1}.")
-            plotNetwork(net,ax = ax)
+            plotNetwork(combined,ax = ax)
             ax.scatter(red[:,0],red[:,1],color='r')
             ax.scatter(blue[:,0],blue[:,1],color='b')
             fig.savefig(f"out/out_{iter+1}.png",bbox_inches='tight',dpi=320)
+
+            fig, ax = plt.subplots(figsize=(10, 10))
+            ax.set_title(f"iteration {iter+1}.")
+            plotGradients(combined,ax = ax)
+            ax.scatter(red[:,0],red[:,1],color='r')
+            ax.scatter(blue[:,0],blue[:,1],color='b')
+            fig.savefig(f"out/grad_{iter+1}.png",bbox_inches='tight',dpi=320)
         y_pred = net(sampleSet).squeeze()
         loss = loss_fn(y_pred, labels)
         loss.backward()
@@ -91,3 +95,4 @@ if __name__ == "__main__":
     os.mkdir('out')    
     main()
     createVideo('out_',image_dir='out')
+    createVideo('grad_',image_dir='out')
