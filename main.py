@@ -63,12 +63,12 @@ def main():
     for iter in range(int(iters)):
         if (iter+1) % 1000 == 0:
             print(f"{iter/iters*100:.2f}%", end='\r')
-            plt.figure(figsize=(10, 10))
-            plt.title(f"iteration {iter+1}.")
-            plotNetwork(net,show=False)
-            plt.scatter(red[:,0],red[:,1],color='r')
-            plt.scatter(blue[:,0],blue[:,1],color='b')
-            plt.savefig(f"out/out_{iter+1}.png",bbox_inches='tight',dpi=320)
+            fig, ax = plt.subplots(figsize=(10, 10))
+            ax.set_title(f"iteration {iter+1}.")
+            plotNetwork(net,ax = ax)
+            ax.scatter(red[:,0],red[:,1],color='r')
+            ax.scatter(blue[:,0],blue[:,1],color='b')
+            fig.savefig(f"out/out_{iter+1}.png",bbox_inches='tight',dpi=320)
         y_pred = net(sampleSet).squeeze()
         loss = loss_fn(y_pred, labels)
         loss.backward()
