@@ -10,6 +10,7 @@ setup(
     author_email="f_altr02@uni-muenster.de",
     packages={'net_plotter': 'net_plotter'}, 
     package_data={'net_plotter': ['*.so']},
+    include_package_data=True,
     install_requires=[
         'numpy',
         'torch'
