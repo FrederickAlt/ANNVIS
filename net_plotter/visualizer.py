@@ -16,7 +16,7 @@ def _vector_to_rgb(vector):
     return color
 
 # Plot the gradients of the network as Background
-def plotGradients(net, show = True):
+def plotGradients(net, ax = None):
     _computePolys(net)
     lines, layer_labels = getLines(net,call_computePolys=False)
     polys = getPolys(net,call_computePolys=False)
@@ -25,7 +25,8 @@ def plotGradients(net, show = True):
     line_colors = [color_pallet[i] for i in layer_labels]
     line_segments = [((line[0][0], line[0][1]), (line[1][0], line[1][1])) for line in lines]
     lc = LineCollection(line_segments, colors=line_colors, linewidths=1)
-    fig, ax = plt.subplots()
+    if ax is None:
+        fig, ax = plt.subplots()
     ax.add_collection(lc)
     ax.set_xlim(-10, 10)
     ax.set_ylim(-10, 10)
@@ -49,11 +50,9 @@ def plotGradients(net, show = True):
 
     ax.add_collection(poly_collection)
     ax.autoscale_view()
-    if show:
-        plt.show()
 
 # Plot the network as a graph with the predicted output as the background
-def plotNetwork(net,show = True):
+def plotNetwork(net,ax = None):
     _computePolys(net)
     lines, layer_labels = getLines(net,call_computePolys=False)
     N = max(layer_labels)
@@ -61,7 +60,8 @@ def plotNetwork(net,show = True):
     line_colors = [color_pallet[i] for i in layer_labels]
     line_segments = [((line[0][0], line[0][1]), (line[1][0], line[1][1])) for line in lines]
     lc = LineCollection(line_segments, colors=line_colors, linewidths=1)
-    fig, ax = plt.subplots()
+    if ax is None:
+        fig, ax = plt.subplots()
     ax.add_collection(lc)
     ax.set_xlim(-10, 10)
     ax.set_ylim(-10, 10)
@@ -80,6 +80,4 @@ def plotNetwork(net,show = True):
     Z = y.detach().numpy().reshape(XX.shape)
     
     plt.contourf(XX, YY, Z, 100)
-    if show:
-        plt.show()
     
