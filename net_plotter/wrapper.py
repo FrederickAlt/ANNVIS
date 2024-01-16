@@ -32,14 +32,27 @@ def computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
 
 # returns the generated lines as a numpy array and the layers the line corresponds to as a numpy array
 def getLines():
-    num_lines = my_library.getLineCount()
+    num_polys = my_library.getPolyCount()
     # Retrieve the line array from the C++ library
-    lineArray = np.empty((num_lines, 2, 2), dtype=np.float64)
-    layers = np.empty((num_lines), dtype=np.int32)
-    #my_library.populateLineArray(arr.ctypes.data_as(ctypes.POINTER(c_double)))
-    my_library.populateLineArrayWithLayers(lineArray.ctypes.data_as(ctypes.POINTER(c_double)), layers.ctypes.data_as(ctypes.POINTER(c_int32)))
-
-    return lineArray.astype(np.float32),layers
+    polySizes = np.empty((num_polys), dtype=np.int32)
+    my_library.populatePolySizes(polySizes.ctypes.data_as(ctypes.POINTER(c_int32)))
+    polys = []
+    layer_labels = []
+    for i in range(num_polys):
+        polys.append(np.empty((polySizes[i], 2), dtype=np.float64))
+        layer_labels_buf = np.empty((polySizes[i]), dtype=np.int32)
+        my_library.populatePolyArrayWithLabels(polys[-1].ctypes.data_as(ctypes.POINTER(c_double)), layer_labels_buf.ctypes.data_as(ctypes.POINTER(c_int32)), i)
+        for label in layer_labels_buf:
+            layer_labels.append(label)
+        
+    lines = []
+    for poly in polys:
+        # Adding line segments for each edge in the polygon
+        for i in range(len(poly)):
+            p1 = poly[i]
+            p2 = poly[(i + 1) % len(poly)]  # Ensures the last point connects back to the first
+            lines.append((p1, p2))
+    return lines,layer_labels
 
 def getPolys():
     num_polys = my_library.getPolyCount()
@@ -49,7 +62,6 @@ def getPolys():
     polys = []
     for i in range(num_polys):
         polys.append(np.empty((polySizes[i], 2), dtype=np.float64))
-    polys_pointers = (ctypes.POINTER(ctypes.c_double) * num_polys)(*[np.ctypeslib.as_ctypes(poly.flatten()) for poly in polys])
-    my_library.populatePolyArray(polys_pointers)
+        my_library.populatePolyArray(polys[-1].ctypes.data_as(ctypes.POINTER(c_double)), i)
     return polys
     

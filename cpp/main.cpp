@@ -265,37 +265,6 @@ extern "C" void populateLineArray(double* buffer){
     }
 }
 
-extern "C" void populateLineArrayWithLayers(double* buffer, int* layer){
-
-    int line_index = 0;
-    for(auto& poly : polygones){
-        auto point_it = poly.adj_points.begin();
-        buffer[line_index * 4 + 0] = (*point_it).first->pos[0];
-        buffer[line_index * 4 + 1] = (*point_it).first->pos[1];
-        layer[line_index] = (*point_it).second;
-        #if DEBUG>= 2
-        if((*point_it).second == -1){
-            throw std::runtime_error("layer labeling went wrong");
-        }
-        #endif
-        for(point_it++; point_it != poly.adj_points.end(); point_it++){
-            buffer[line_index * 4 + 2] = (*point_it).first->pos[0];
-            buffer[line_index * 4 + 3] = (*point_it).first->pos[1];
-            line_index++;
-            buffer[line_index * 4 + 0] = (*point_it).first->pos[0];
-            buffer[line_index * 4 + 1] = (*point_it).first->pos[1];
-            layer[line_index] = (*point_it).second;
-            #if DEBUG>= 2
-        if((*point_it).second == -1){
-            throw std::runtime_error("layer labeling went wrong");
-        }
-        #endif
-        }
-        buffer[line_index * 4 + 2] = (*poly.adj_points.begin()).first->pos[0];
-        buffer[line_index * 4 + 3] = (*poly.adj_points.begin()).first->pos[1];
-    }
-}
-
 extern "C" int getPolyCount(){
     return polygones.size();
 }
@@ -306,14 +275,21 @@ extern "C" int populatePolySizes(int* sizes){
     }
 }
 
-extern "C" void populatePolyArray(double** buffer){
-    for(int i = 0; i < polygones.size(); i++){
-        double* point_buf = buffer[i];
-        for(auto& point : polygones[i].adj_points){
-            point_buf[0] = point.first->pos[0];
-            point_buf[1] = point.first->pos[1];
-            point_buf += 2;            
-        }
+extern "C" void populatePolyArrayWithLabels(double* buffer,int* layers, int polyIdx){
+    int i = 0;
+    for(auto& point : polygones[polyIdx].adj_points){
+        buffer[i*2] = point.first->pos[0];
+        buffer[i*2+1] = point.first->pos[1];
+        layers[i] = point.second;
+        i++;
     }
 }
- 
+
+extern "C" void populatePolyArray(double* buffer, int polyIdx){
+    int i = 0;
+    for(auto& point : polygones[polyIdx].adj_points){
+        buffer[i*2] = point.first->pos[0];
+        buffer[i*2+1] = point.first->pos[1];
+        i++;
+    }
+}
