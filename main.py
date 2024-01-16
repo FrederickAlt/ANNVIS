@@ -12,7 +12,7 @@ class substractWrapper(nn.Module):
 
     def forward(self, x):
         out = self.net(x)
-        return out[:,1] - out[:,0]
+        return out[...,1] - out[...,0]
 
 
 def main():
