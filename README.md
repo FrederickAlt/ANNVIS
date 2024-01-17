@@ -2,7 +2,7 @@
 
 Simply run:
 ```console
-pip install git+https://zivgitlab.uni-muenster.de/f_altr02/annvis.git@v0.1.2#egg=net_plotter
+pip install git+https://zivgitlab.uni-muenster.de/f_altr02/annvis.git@v0.1.3#egg=net_plotter
 ```
 
 ## Functions ##
