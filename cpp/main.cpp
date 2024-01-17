@@ -43,7 +43,7 @@ void update_affine_linears(int** shapes, double** buf, int layer){
     int next_rows = shapes[layer*2][0];
     int next_cols = shapes[layer*2][1];
     Matrix nextWeights(next_rows, next_cols, buf[layer*2]);
-    Vector nextBias(next_cols, buf[layer*2+1]);
+    Vector nextBias(next_rows, buf[layer*2+1]);
 
     //for the progress bar to be somewhat accurate
     double factor = (double)rows / polygones.size(), counter = 1;
@@ -227,7 +227,7 @@ extern "C" int generate_polys(int32_t num_arrays, int32_t** shapes, double** buf
         std::wcout << std::endl;
     #endif
 
-    return 3;
+    return 0;
     }
     catch(std::exception& e){
         std::wcout << e.what() << std::endl;
