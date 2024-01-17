@@ -1,9 +1,8 @@
-import cv2
+from PIL import Image, ImageSequence
 import os
 
-def createVideo(base_name, image_dir = './', video_duration_seconds = 30, extension = '.png'):
-
-    # Get a list of all PNG files in the directory
+def create_gif(base_name, image_dir='./', gif_duration_seconds=30, extension='.png'):
+    # Get a list of all image files in the directory
     image_files = [f for f in os.listdir(image_dir) if f.startswith(base_name) and f.endswith(extension)]
 
     # Sort the image files based on their numbering
@@ -14,25 +13,17 @@ def createVideo(base_name, image_dir = './', video_duration_seconds = 30, extens
         print("No image files found in the directory.")
         return
 
-    # Calculate the FPS based on the duration and the number of image files
-    fps = len(image_files) / video_duration_seconds
+    # Calculate the duration of each frame in the GIF
+    frame_duration = int((gif_duration_seconds / len(image_files)) * 1000) # Duration in milliseconds
 
-    # Load the first image to infer its resolution
-    first_image_path = os.path.join(image_dir, image_files[0])
-    first_image = cv2.imread(first_image_path)
-    frame_height, frame_width, _ = first_image.shape
+    # Open the images
+    images = [Image.open(os.path.join(image_dir, img_file)) for img_file in image_files]
 
-    # Define the codec and create a VideoWriter object
-    fourcc = cv2.VideoWriter_fourcc(*'mp4v')  # You can change the codec as needed (e.g., 'XVID', 'MJPG', 'DIVX')
-    output_video = cv2.VideoWriter(f'{base_name}_vid.mp4', fourcc, fps, (frame_width, frame_height))
+    # Save the images as an animated GIF
+    gif_path = os.path.join(image_dir, f'{base_name}.gif')
+    images[0].save(gif_path, save_all=True, append_images=images[1:], duration=frame_duration, loop=0)
 
-    # Loop through the sorted image files and add them to the video
-    for image_file in image_files:
-        image_path = os.path.join(image_dir, image_file)
-        frame = cv2.imread(image_path)
-        output_video.write(frame)
+    print(f"Animated GIF created successfully at {gif_path}")
 
-    # Release the VideoWriter
-    output_video.release()
-
-    print("Video created successfully!")
+# Example usage
+create_gif('out_', './out', 10)
