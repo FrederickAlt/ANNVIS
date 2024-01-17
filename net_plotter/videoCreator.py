@@ -24,6 +24,3 @@ def create_gif(base_name, image_dir='./', gif_duration_seconds=30, extension='.p
     images[0].save(gif_path, save_all=True, append_images=images[1:], duration=frame_duration, loop=0)
 
     print(f"Animated GIF created successfully at {gif_path}")
-
-# Example usage
-create_gif('out_', './out', 10)
