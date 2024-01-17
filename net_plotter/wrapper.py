@@ -30,7 +30,7 @@ def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
     buffers_ptr = (ctypes.POINTER(c_double) * num_arrays)(*buffer_list)
 
     # Call the C++ function        
-    err = not my_library.generate_polys(num_arrays, shapes_ptr, buffers_ptr, c_double(x_min), c_double(x_max), c_double(y_min), c_double(y_max))
+    err = my_library.generate_polys(num_arrays, shapes_ptr, buffers_ptr, c_double(x_min), c_double(x_max), c_double(y_min), c_double(y_max))
 
     if err:
         raise Exception("Error generating lines")
