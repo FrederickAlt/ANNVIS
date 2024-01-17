@@ -6,6 +6,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 from torch import nn
 from net_plotter import plotNetwork
+from matplotlib import pyplot as plt
 
 net = nn.Sequential(
         nn.Linear(2, 8),
@@ -32,6 +33,7 @@ class substractWrapper(nn.Module):
 net = substractWrapper(net)
 
 plotNetwork(net, x_min=0, x_max=1, y_min=0, y_max=1, coloredLines=False)
+plt.show()
 
 # Load the shared library (replace 'my_c_library' with your actual library name)
 my_library = ctypes.CDLL('./test.cpython-311-x86_64-linux-gnu.so')
