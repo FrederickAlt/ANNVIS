@@ -13,7 +13,8 @@ setup(
     include_package_data=True,
     install_requires=[
         'numpy',
-        'torch'
+        'torch',
+        'functorch'
     ],
     python_requires='>=3.6',
 )
