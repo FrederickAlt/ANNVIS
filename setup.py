@@ -14,7 +14,6 @@ setup(
     install_requires=[
         'numpy',
         'torch',
-        'functorch'
     ],
     python_requires='>=3.6',
 )
