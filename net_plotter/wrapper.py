@@ -25,7 +25,7 @@ def extract_params(net):
         if isinstance(net[i], torch.nn.BatchNorm1d):
             # Ensure the current index is valid for a preceding layer and that layer is Linear
             assert i - 1 >= 0 and isinstance(net[i - 1], torch.nn.Linear), f"BatchNorm at position {i} is not preceded by a Linear layer"
-            assert net[i - 1].bias is None, f"Linear layer before BatchNorm at position {i} has a bias"        
+            assert net[i - 1].bias is None, f"Linear layer before BatchNorm at position {i} has a bias"
 
             # Fetch linear and BN layers
             linear_layer = net[i - 1]
@@ -47,11 +47,16 @@ def extract_params(net):
             params.append(w)
             params.append(b)
         
-        if isinstance(net[i], torch.nn.Linear):
+        if isinstance(net[i], torch.nn.Linear) and (i + 1 >= len(net) or not isinstance(net[i + 1], torch.nn.BatchNorm1d)):
             w = net[i].weight.data
-            b = net[i].bias.data
+            if net[i].bias:
+                b = net[i].bias.data
+            else:
+                b = torch.zeros(w.shape[0])                
             params.append(w)
             params.append(b)
+    
+    return params
 
 # Compute the Polygones for the given network
 def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
