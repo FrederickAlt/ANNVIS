@@ -49,7 +49,7 @@ def extract_params(net):
         
         if isinstance(net[i], torch.nn.Linear) and (i + 1 >= len(net) or not isinstance(net[i + 1], torch.nn.BatchNorm1d)):
             w = net[i].weight.data
-            if net[i].bias:
+            if net[i].bias is not None:
                 b = net[i].bias.data
             else:
                 b = torch.zeros(w.shape[0])                
