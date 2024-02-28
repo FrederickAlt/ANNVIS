@@ -1,18 +1,18 @@
-from net_plotter import plotNetwork,create_gif
+
+from net_plotter import getPolys
 from torch import nn
 from IPython.display import Image
 from math import pi, e
 from torch.utils.data import Dataset, DataLoader
 from torch.utils.data.sampler import BatchSampler, RandomSampler
-from torch.nn import BatchNorm1d
 import matplotlib.pyplot as plt
 import torch
 import numpy as np
 import os
 
 TRAININGITERS = 1000
-HIDDEN_DIM = 25
-HIDDEN_NUM = 4
+HIDDEN_DIM = 10
+HIDDEN_NUM = 3
 BATCHSIZE=64
 PLOTS=50
 
@@ -111,6 +111,22 @@ def generate_fractal_noise_2d(
 
 def init_net():
     # Initialize the layers list
+    layers = [nn.Linear(2, HIDDEN_DIM), nn.ReLU()]
+
+    # Add hidden layers
+    for _ in range(HIDDEN_NUM-1):
+        layers.append(nn.Linear(HIDDEN_DIM, HIDDEN_DIM))
+        layers.append(nn.ReLU())
+
+    # Add the output layer
+    layers.append(nn.Linear(HIDDEN_DIM, 1))
+
+    # Create the network
+    net = nn.Sequential(*layers)
+    return net
+
+def init_bn_net():
+    # Initialize the layers list
     layers = [nn.Linear(2, HIDDEN_DIM, bias=False), nn.BatchNorm1d(HIDDEN_DIM), nn.ReLU()]
 
     # Add hidden layers
@@ -175,104 +191,129 @@ def printProgress(cur_iter):
     print(f"{cur_iter/TRAININGITERS*100:.2f}%", end='\r')
     
 
-def trainNetwork(net, plots_at_cur_iters=[],name="out"):
+def trainNetwork(net):
     optimizer = torch.optim.SGD(net.parameters(), lr=.1)
-    plot_index = 0
     for cur_iter, batch in enumerate(data_loader):
         if cur_iter > TRAININGITERS:
             break
         if cur_iter % 100 == 0:
             printProgress(cur_iter)
         xbatch, ybatch = batch
-        xbatch = xbatch.to(device).squeeze()
-        ybatch = ybatch.to(device).squeeze()
+        xbatch = xbatch.to(device)
+        ybatch = ybatch.to(device)
         ypred = net(xbatch)
         loss = loss_fn(ypred, ybatch)
         loss.backward()
         optimizer.step()
-        optimizer.zero_grad()
-        if plot_index < len(plots_at_cur_iters) and cur_iter >= plots_at_cur_iters[plot_index]:
-            plot_index += 1
-            fig, ax = plt.subplots(figsize=(10, 10))
-            plotNetwork(net.cpu(), ax= ax,lw=.2)
-            net.to(device)
-            plt.savefig(f"{name}/{name}_{cur_iter}.png",bbox_inches='tight',dpi=320)
+        optimizer.zero_grad()        
 
     printProgress(cur_iter)
     return loss.item()
 
-# our directory for output images
-if os.path.exists('out'):
-    os.system('rm -r out')
-os.mkdir('out')  
+HIDDEN_NUM = 3
 
-    
-# to store loss values for plotting
-losses = torch.zeros(TRAININGITERS)
-loss = trainNetwork(f)
+poly_count = []
+poly_avg_corners = []
+
+for i in range(10):
+    HIDDEN_DIM = 10 * i + 10
+    net = init_net()
+    trainNetwork(net)
+    print("generating polys")
+    polys = getPolys(net)
+    print("done generating polys")
+    poly_count.append(len(polys))
+    poly_avg_corners.append(np.mean([len(poly) for poly in polys]))
+
+plt.figure()
+plt.title("Without BN")
+plt.plot(poly_count)
+plt.ylabel("Number of polygons")
+plt.xlabel("Hidden dimension")
+plt.figure()
+plt.title("Without BN")
+plt.plot(poly_avg_corners)
+plt.ylabel("Average number of corners")
+plt.xlabel("Hidden dimension")
+
+poly_count = []
+poly_avg_corners = []
+
+HIDDEN_DIM = 10
+for i in range(10):
+    HIDDEN_NUM = i + 1
+    net = init_net()
+    trainNetwork(net)
+    print("generating polys")
+    polys = getPolys(net)
+    print("done generating polys")
+    poly_count.append(len(polys))
+    poly_avg_corners.append(np.mean([len(poly) for poly in polys]))
+
+plt.figure()
+plt.plot(poly_count)
+plt.title("Without BN")
+plt.ylabel("Number of polygons")
+plt.xlabel("Number of hidden layers")
+plt.figure()
+plt.title("Without BN")
+plt.plot(poly_avg_corners)
+plt.ylabel("Average number of corners")
+plt.xlabel("Number of hidden layers")
+plt.show()
 
 
-print(f"Reached final loss: {loss}")
-
-import copy
-
-def deep_copy_sequential(model):
-    new_model = torch.nn.Sequential()
-    for name, module in model.named_children():
-        new_model.add_module(name, copy.deepcopy(module))
-    return new_model
+## WITH BN:
 
 
-@torch.no_grad()
-def randomRepresentation(net):
-    new_net = deep_copy_sequential(net)
-    linearLayers= []    
-    for layer in new_net:
-        if isinstance(layer, nn.Linear):
-            linearLayers.append(layer)
-    
-    scalings = [torch.rand(1).to(device)*4.8 + 0.2 for layer in linearLayers]
-    del scalings[-1] # we don't want to scale the output layer as we can't compensate that in the next layer
+HIDDEN_NUM = 3
 
-    for i in range(len(scalings)):
-        scaling = scalings[i]
+poly_count = []
+poly_avg_corners = []
 
-        linearLayers[i].weight.data *= scaling[:,None]
+for i in range(10):
+    HIDDEN_DIM = 10 * i + 10
+    net = init_bn_net()
+    trainNetwork(net)
+    print("generating polys")
+    polys = getPolys(net)
+    print("done generating polys")
+    poly_count.append(len(polys))
+    poly_avg_corners.append(np.mean([len(poly) for poly in polys]))
 
-    return new_net
+plt.figure()
+plt.title("With BN")
+plt.plot(poly_count)
+plt.ylabel("Number of polygons")
+plt.xlabel("Hidden dimension")
+plt.figure()
+plt.title("With BN")
+plt.plot(poly_avg_corners)
+plt.ylabel("Average number of corners")
+plt.xlabel("Hidden dimension")
 
-largeDataLoader = DataLoader(custom_dataset,
-                            sampler=BatchSampler(RandomSampler(custom_dataset), batch_size=1000,drop_last=False),pin_memory=True if torch.cuda.is_available() else False)
+poly_count = []
+poly_avg_corners = []
 
-@torch.no_grad()
-def getTestLoss(net):
-    X,Y = next(iter(largeDataLoader))
-    X = X.to(device).squeeze()
-    Y = Y.to(device).squeeze()
-    net.eval()
-    y_pred = net(X).squeeze()
-    net.train()
-    loss = loss_fn(y_pred, Y)
-    return loss.item()
+HIDDEN_DIM = 10
+for i in range(10):
+    HIDDEN_NUM = i + 1
+    net = init_bn_net()
+    trainNetwork(net)
+    print("generating polys")
+    polys = getPolys(net)
+    print("done generating polys")
+    poly_count.append(len(polys))
+    poly_avg_corners.append(np.mean([len(poly) for poly in polys]))
 
-TRAININGITERS = 1000
-
-#plot original network
-fig, ax = plt.subplots(figsize=(10, 10))
-f.cpu()
-plotNetwork(f,ax=ax,x_min=-10, x_max=10, y_min=-10, y_max=10)
-f.to(device)
-loss = getTestLoss(f)
-ax.set_title("Original network: Loss: {:.2f}".format(loss))
-
-for i in range(5):
-    fig, ax = plt.subplots(figsize=(10, 10))    
-    # plot the networks
-    net = randomRepresentation(f)
-    loss = trainNetwork(net, name=f"out_{i}")
-    ax.set_title(f"Loss: {loss:.2f}" if loss != None else "Loss: None")
-    net.cpu()
-    plotNetwork(net,ax=ax,x_min=-10, x_max=10, y_min=-10, y_max=10)
-    net.to(device)
-
+plt.figure()
+plt.plot(poly_count)
+plt.title("With BN")
+plt.ylabel("Number of polygons")
+plt.xlabel("Number of hidden layers")
+plt.figure()
+plt.title("With BN")
+plt.plot(poly_avg_corners)
+plt.ylabel("Average number of corners")
+plt.xlabel("Number of hidden layers")
 plt.show()
