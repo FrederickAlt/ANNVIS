@@ -9,18 +9,54 @@ lib_name = 'test.cpython-311-x86_64-linux-gnu.so'
 lib_path = os.path.join(os.path.dirname(__file__), lib_name)
 my_library = ctypes.CDLL(lib_path)
 
+def extract_params(net):
+    """
+    This function extracts the parameters for the c backend from the given network. It incorporates the statistics of the batchnorm layers into the linear layers.
+    """
+    params = []
+    for i in range(len(net)):  # Iterate through all layers
+        if not isinstance(net[i], torch.nn.Linear) and not isinstance(net[i], torch.nn.ReLU) and not isinstance(net[i], torch.nn.BatchNorm1d):
+            if isinstance(net[i], torch.nn.Sequential) or isinstance(net[i], torch.nn.ModuleList):
+                local_params = extract_params(net[i])
+                params.extend(local_params)
+            else:
+                print('\033[93m' + f"Warning: The model has a maybe unsupported structure. The child module {net[i]} may be incorrectly handled by the plotter." + '\033[0m')
+        
+        if isinstance(net[i], torch.nn.BatchNorm1d):
+            # Ensure the current index is valid for a preceding layer and that layer is Linear
+            assert i - 1 >= 0 and isinstance(net[i - 1], torch.nn.Linear), f"BatchNorm at position {i} is not preceded by a Linear layer"
+            assert net[i - 1].bias is None, f"Linear layer before BatchNorm at position {i} has a bias"        
+
+            # Fetch linear and BN layers
+            linear_layer = net[i - 1]
+            bn_layer = net[i]
+            
+            w = linear_layer.weight.data            
+            
+            # BatchNorm parameters
+            bn_mean = bn_layer.running_mean
+            bn_var_sqrt = torch.sqrt(bn_layer.running_var + bn_layer.eps)
+            bn_gamma = bn_layer.weight.data
+            bn_beta = bn_layer.bias.data
+            
+            # Update the weights and biases
+            w = w * (bn_gamma / bn_var_sqrt).unsqueeze(-1)
+            b = (bn_beta - bn_mean / bn_var_sqrt * bn_gamma)
+
+            # Add the updated parameters to the list
+            params.append(w)
+            params.append(b)
+        
+        if isinstance(net[i], torch.nn.Linear):
+            w = net[i].weight.data
+            b = net[i].bias.data
+            params.append(w)
+            params.append(b)
+
 # Compute the Polygones for the given network
 def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
-    for l in net.children():
-        if not isinstance(l, torch.nn.Linear) and not isinstance(l, torch.nn.ReLU):
-            if isinstance(l, torch.nn.Sequential):
-                for l2 in l.children():
-                    if not isinstance(l2, torch.nn.Linear) and not isinstance(l2, torch.nn.ReLU):
-                        print('\033[93m' + f"Warning: The model has a maybe unsupported structure. The child module {l2} may be incorrectly handled by the plotter." + '\033[0m')
-            else:
-                print('\033[93m' + f"Warning: The model has a maybe unsupported structure. The child module {l} may be incorrectly handled by the plotter." + '\033[0m')
     # Convert net parameters to ctypes
-    arrays = [p.detach().contiguous().numpy().astype(np.float64) for p in net.parameters()]
+    arrays = [p.detach().contiguous().numpy().astype(np.float64) for p in extract_params(net)]
     shapes_c = [arr.reshape(arr.shape[0], -1).ctypes.shape_as(c_int32) for arr in arrays]
     buffer_list = [arr.ctypes.data_as(ctypes.POINTER(c_double)) for arr in arrays]
 
