@@ -5,12 +5,17 @@ from IPython.display import Image
 from math import pi, e
 from torch.utils.data import Dataset, DataLoader
 from torch.utils.data.sampler import BatchSampler, RandomSampler
+from tqdm import tqdm
 import matplotlib.pyplot as plt
+import concurrent.futures
+import scipy.stats
 import torch
 import numpy as np
 import os
+import copy
 
-TRAININGITERS = 1000
+
+TRAININGITERS = 10000
 HIDDEN_DIM = 10
 HIDDEN_NUM = 3
 BATCHSIZE=64
@@ -109,7 +114,7 @@ def generate_fractal_noise_2d(
         amplitude *= persistence
     return noise
 
-def init_net():
+def init_net(HIDDEN_DIM, HIDDEN_NUM):
     # Initialize the layers list
     layers = [nn.Linear(2, HIDDEN_DIM), nn.ReLU()]
 
@@ -125,7 +130,7 @@ def init_net():
     net = nn.Sequential(*layers)
     return net
 
-def init_bn_net():
+def init_bn_net(HIDDEN_DIM, HIDDEN_NUM):
     # Initialize the layers list
     layers = [nn.Linear(2, HIDDEN_DIM, bias=False), nn.BatchNorm1d(HIDDEN_DIM), nn.ReLU()]
 
@@ -143,10 +148,7 @@ def init_bn_net():
     return net
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-#device = 'cpu'
-
-# Defining the Fully Connected
-f = init_net().to(device)
+device = "cpu"
 
 loss_fn = nn.MSELoss()
 
@@ -181,139 +183,235 @@ Z = y.reshape(XX.shape)
 loss_fn = nn.MSELoss()
 custom_dataset = CustomDataset(data, y)
 data_loader = DataLoader(custom_dataset, 
-                            sampler=BatchSampler(RandomSampler(custom_dataset), batch_size=BATCHSIZE,drop_last=False),pin_memory=True if torch.cuda.is_available() else False)
+                            sampler=BatchSampler(RandomSampler(custom_dataset), batch_size=BATCHSIZE,drop_last=False),pin_memory=False if device=='cpu' else True)
 
-# This object allows us to conveniently perform gradient descent, but one does not strictly need it. There is no randomness in this optimizer itself eventhough the name suggests it.
-optimizer = torch.optim.SGD(f.parameters(), lr=.1)
+# find the best lr to train with and return this
+def optimize_lr(net):
+    stopper = EarlyStopper(patience=100, min_epochs=TRAININGITERS/10)
+    learningrates = [3**-i for i in range(2,6)]
+    losses = []
+    for lr in learningrates:
+        optimizer = torch.optim.SGD(net.parameters(), lr=lr)
+        for cur_iter, batch in enumerate(data_loader):
+            if cur_iter > TRAININGITERS:
+                break
+            xbatch, ybatch = batch
+            xbatch = xbatch.to(device).squeeze()
+            ybatch = ybatch.to(device).squeeze()
+            ypred = net(xbatch).squeeze()
+            loss = loss_fn(ypred, ybatch)
+            loss.backward()
+            if loss.isnan():
+                break
+            stopper(loss.item())
+            if stopper.early_stop:
+                break
+            optimizer.step()
+            optimizer.zero_grad()
+        losses.append(loss.item())
+    return learningrates[np.nanargmin(losses)]
 
-def printProgress(cur_iter):
-    # returns the carriage '\r' in the end effectively overwriting the progress display every time.
-    print(f"{cur_iter/TRAININGITERS*100:.2f}%", end='\r')
-    
+class EarlyStopper:
+    def __init__(self, patience=10, min_delta=0, min_epochs=5):
+        """
+        Args:
+            patience (int): How many epochs to wait after the last time validation loss improved.
+                            Default: 10
+            min_delta (float): Minimum change in the monitored quantity to qualify as an improvement.
+                               Default: 0
+            min_epochs (int): Minimum number of epochs to run regardless of early stopping.
+                              Default: 5
+        """
+        self.patience = patience
+        self.min_delta = min_delta
+        self.min_epochs = min_epochs
+        self.counter = 0
+        self.best_loss = None
+        self.early_stop = False
+        self.epoch_count = 0  # Count the number of epochs
+
+    def __call__(self, val_loss):
+        self.epoch_count += 1  # Increment the epoch count each time the method is called
+
+        if self.best_loss is None:
+            self.best_loss = val_loss
+        elif val_loss < self.best_loss - self.min_delta:
+            self.best_loss = val_loss
+            self.counter = 0
+        else:
+            # Only start counting towards early stopping after min_epochs have passed
+            if self.epoch_count > self.min_epochs:
+                self.counter += 1
+            if self.counter >= self.patience:
+                self.early_stop = True
+        return self.early_stop
+
 
 def trainNetwork(net):
-    optimizer = torch.optim.SGD(net.parameters(), lr=.1)
+    stopper = EarlyStopper(patience=500, min_epochs=TRAININGITERS/10)
+    lr = optimize_lr(copy.deepcopy(net))
+    optimizer = torch.optim.SGD(net.parameters(), lr=lr)
     for cur_iter, batch in enumerate(data_loader):
         if cur_iter > TRAININGITERS:
             break
-        if cur_iter % 100 == 0:
-            printProgress(cur_iter)
         xbatch, ybatch = batch
-        xbatch = xbatch.to(device)
-        ybatch = ybatch.to(device)
-        ypred = net(xbatch)
+        xbatch = xbatch.to(device).squeeze()
+        ybatch = ybatch.to(device).squeeze()
+        ypred = net(xbatch).squeeze()
         loss = loss_fn(ypred, ybatch)
         loss.backward()
+        if loss.isnan():
+            break
+        stopper(loss.item())
         optimizer.step()
         optimizer.zero_grad()        
 
-    printProgress(cur_iter)
     return loss.item()
 
-HIDDEN_NUM = 3
+largeDataLoader = DataLoader(custom_dataset,
+                            sampler=BatchSampler(RandomSampler(custom_dataset), batch_size=1000,drop_last=False),pin_memory=True if torch.cuda.is_available() else False)
 
-poly_count = []
-poly_avg_corners = []
+@torch.no_grad()
+def getTestLoss(net):
+    X,Y = next(iter(largeDataLoader))
+    X = X.to(device).squeeze()
+    Y = Y.to(device).squeeze()
+    net.eval()
+    y_pred = net(X).squeeze()
+    net.train()
+    loss = loss_fn(y_pred, Y)
+    return loss.item()
 
-for i in range(10):
-    HIDDEN_DIM = 10 * i + 10
-    net = init_net()
-    trainNetwork(net)
-    print("generating polys")
-    polys = getPolys(net)
-    print("done generating polys")
-    poly_count.append(len(polys))
-    poly_avg_corners.append(np.mean([len(poly) for poly in polys]))
+def init_random_seed():
+    from datetime import datetime
+    # Generate a random seed based on the current time
+    current_time = datetime.now().timestamp()
+    random_seed = int(current_time * 1000000) % 4294967295  # Ensure the seed is within 32-bit limit
 
-plt.figure()
-plt.title("Without BN")
-plt.plot(poly_count)
-plt.ylabel("Number of polygons")
-plt.xlabel("Hidden dimension")
-plt.figure()
-plt.title("Without BN")
-plt.plot(poly_avg_corners)
-plt.ylabel("Average number of corners")
-plt.xlabel("Hidden dimension")
-
-poly_count = []
-poly_avg_corners = []
-
-HIDDEN_DIM = 10
-for i in range(10):
-    HIDDEN_NUM = i + 1
-    net = init_net()
-    trainNetwork(net)
-    print("generating polys")
-    polys = getPolys(net)
-    print("done generating polys")
-    poly_count.append(len(polys))
-    poly_avg_corners.append(np.mean([len(poly) for poly in polys]))
-
-plt.figure()
-plt.plot(poly_count)
-plt.title("Without BN")
-plt.ylabel("Number of polygons")
-plt.xlabel("Number of hidden layers")
-plt.figure()
-plt.title("Without BN")
-plt.plot(poly_avg_corners)
-plt.ylabel("Average number of corners")
-plt.xlabel("Number of hidden layers")
-plt.show()
+    # Reseed PyTorch RNG
+    torch.manual_seed(random_seed)
+    # If using NumPy, reseed its RNG
+    np.random.seed(random_seed)
+    # If your code uses CUDA, you might want to set a seed for it as well
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(random_seed)
 
 
-## WITH BN:
+def train_evaluate_get_poly(hidden_dim, hidden_num, use_bn):
+    init_random_seed()
+    if use_bn:
+        net = init_bn_net(hidden_dim, hidden_num)  # Make sure this function accepts hidden dimensions
+    else:
+        net = init_net(hidden_dim, hidden_num)  # Make sure this function accepts hidden dimensions
+    
+    # Here, you should ensure that `init_net()` and `init_bn_net()` can be configured with `hidden_dim` and `hidden_num`.
+    try:
+        trainNetwork(net)  # Train the network
+    except Exception as e:        
+        return None
+    test_loss = getTestLoss(net)  # Evaluate the network
+    try:
+        polys = getPolys(net)  # Get the polygons
+    except Exception as e:
+        print(f"Failed to get polygons with {hidden_dim}, {hidden_num}, {use_bn} with error {e}")
+        return None    
+    poly_count = len(polys)  # Count the polygons
+    
+    return (hidden_dim, hidden_num, poly_count, test_loss, use_bn)
+
+def mean_confidence_interval(data, confidence=0.95):
+    a = 1.0 * np.array(data)
+    n = len(a)
+    m, se = np.mean(a), scipy.stats.sem(a)
+    h = se * scipy.stats.t.ppf((1 + confidence) / 2., n-1)
+    return m, m-h, m+h
+
+# Parameters for without batch normalization
+params_without_bn = [(10 * i + 10, 3, False) for i in range(10)]*10
+params_without_bn += [(10, i + 2, False) for i in range(10) if i!=1]*10
+# Parameters for with batch normalization
+params_with_bn = [(10 * i + 10, 3, True) for i in range(10)]*10
+params_with_bn += [(10, i + 2, True) for i in range(10) if i!=1]*10
+# Combine all parameters for simplicity
+all_params = params_without_bn + params_with_bn
+
+def run_concurrent_experiments(params):
+    results = []
+    with concurrent.futures.ProcessPoolExecutor() as executor:
+        futures = [executor.submit(train_evaluate_get_poly, dim, num, use_bn) for (dim, num, use_bn) in params]
+        pbar = tqdm(concurrent.futures.as_completed(futures), total=len(all_params), desc="Processing")
+        for future in pbar:
+            result = future.result()
+            if result is not None:
+                results.append(result)  # Add the result to the results list
+                pbar.set_postfix({"D" : result[0], 'N' : result[1], 'bn':result[-1],  "P": result[2], "L": result[3]})  # Update the progress bar
+            else:
+                ft_idx = futures.index(future)
+                pbar.write(f"Failed to train with {params[ft_idx]}")
 
 
-HIDDEN_NUM = 3
+    return results
 
-poly_count = []
-poly_avg_corners = []
+# Execute all experiments concurrently
+results = run_concurrent_experiments(all_params)
 
-for i in range(10):
-    HIDDEN_DIM = 10 * i + 10
-    net = init_bn_net()
-    trainNetwork(net)
-    print("generating polys")
-    polys = getPolys(net)
-    print("done generating polys")
-    poly_count.append(len(polys))
-    poly_avg_corners.append(np.mean([len(poly) for poly in polys]))
+def plot_with(hidden_dim, hidden_num, bn):
+    assert hidden_dim < 0 or hidden_num < 0
+    if hidden_dim < 0:
+        X = [x for x, y, _, _, use_bn in results if use_bn == bn and y == hidden_num]
+        Y = [pc for x, y, pc, _, use_bn in results if use_bn == bn and y == hidden_num]
+        losses = [loss for x, y, _, loss, use_bn in results if use_bn == bn and y == hidden_num]
+    else:
+        X = [y for x, y, pc, _, use_bn in results if use_bn == bn and x == hidden_dim]
+        Y = [pc for x, y, pc, _, use_bn in results if use_bn == bn and x == hidden_dim]
+        losses = [loss for x, y, _, loss, use_bn in results if use_bn == bn and x == hidden_dim]
+    
+    X_processed = []
+    Y_processed = []
+    loss_processed = []
+    Y_low = []
+    Y_high = []
+    loss_low = []
+    loss_high = []
+    for val in set(X):
+        indices = [i for i, x in enumerate(X) if x == val]
+        if len(indices) >1:
+            mean, low ,high = mean_confidence_interval([Y[i] for i in indices])     
+        else:
+            mean = Y[indices[0]]
+            low = high = mean
+        X_processed.append(val)
+        Y_processed.append(mean)
+        Y_low.append(low)
+        Y_high.append(high)
+        if len(indices) >1:
+            mean, low ,high = mean_confidence_interval([losses[i] for i in indices])     
+        else:
+            mean = losses[indices[0]]
+            low = high = mean
+        loss_processed.append(mean)
+        loss_low.append(low)
+        loss_high.append(high)    
+        
+    X_processed, Y_processed, Y_low, Y_high, loss_processed, loss_low, loss_high = zip(*sorted(zip(X_processed, Y_processed, Y_low, Y_high, loss_processed, loss_low, loss_high)))
 
-plt.figure()
-plt.title("With BN")
-plt.plot(poly_count)
-plt.ylabel("Number of polygons")
-plt.xlabel("Hidden dimension")
-plt.figure()
-plt.title("With BN")
-plt.plot(poly_avg_corners)
-plt.ylabel("Average number of corners")
-plt.xlabel("Hidden dimension")
+    plt.figure()
+    plt.plot(X_processed, Y_processed, label="Number of Polygons")
+    plt.fill_between(X_processed, Y_low, Y_high, alpha=0.3)
+    plt.title("BN" if bn else "Without BN")
+    plt.xlabel("Hidden Dimension" if hidden_dim < 0 else "Hidden Number")
+    plt.ylabel("Number of Polygons")
+    plt.legend()
+    ax = plt.gca()
+    ax2 = ax.twinx()
+    ax2.plot(X_processed, loss_processed, color='r', label='Test Loss')
+    ax2.fill_between(X_processed, loss_low, loss_high, alpha=0.3, color='r')
+    ax2.set_ylabel('Test Loss')
+    plt.legend()
 
-poly_count = []
-poly_avg_corners = []
 
-HIDDEN_DIM = 10
-for i in range(10):
-    HIDDEN_NUM = i + 1
-    net = init_bn_net()
-    trainNetwork(net)
-    print("generating polys")
-    polys = getPolys(net)
-    print("done generating polys")
-    poly_count.append(len(polys))
-    poly_avg_corners.append(np.mean([len(poly) for poly in polys]))
-
-plt.figure()
-plt.plot(poly_count)
-plt.title("With BN")
-plt.ylabel("Number of polygons")
-plt.xlabel("Number of hidden layers")
-plt.figure()
-plt.title("With BN")
-plt.plot(poly_avg_corners)
-plt.ylabel("Average number of corners")
-plt.xlabel("Number of hidden layers")
+plot_with(-1, 3, False)
+plot_with(-1, 3, True)
+plot_with(10, -1, False)
+plot_with(10, -1, True)
 plt.show()
