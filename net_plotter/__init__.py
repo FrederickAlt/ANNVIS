@@ -1,3 +1,3 @@
 from .wrapper import _computePolys, getLines, getPolys
 from .videoCreator import create_gif
-from .visualizer import plotGradients,plotNetwork,plotPolys,plotInclination,plotPolysApprox,plotInclinationApprox
+from .visualizer import plotGradients,plotNetwork,plotPolys,plotInclination,plotNetworkApprox,plotInclinationApprox

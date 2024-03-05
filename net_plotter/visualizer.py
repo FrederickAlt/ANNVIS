@@ -41,7 +41,7 @@ def plotPolys(net,ax = None, coloredLines = True, x_min=-10, x_max=10, y_min=-10
     ax.set_ylim(y_min, y_max)
     ax.axis('off')
 
-def plotPolysApprox(net,ax = None, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000):
+def plotNetworkApprox(net,ax = None, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000):
     device = next(net.parameters()).device
     coords = torch.stack(torch.meshgrid(
         torch.linspace(x_min, x_max, steps=resolution),
