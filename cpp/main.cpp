@@ -233,8 +233,8 @@ extern "C" int generate_polys(int32_t num_arrays, int32_t** shapes, double** buf
         std::wcout << e.what() << std::endl;
         return -1;
     } catch(...) {
-        std::cerr << "An unknown error occurred!" << std::endl;
-        return -2; // Return a non-zero exit code to indicate an error
+        std::wcout << "An unknown error occurred!" << std::endl;
+        return -2;
     }
 }
 
