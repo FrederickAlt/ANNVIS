@@ -7,12 +7,12 @@ from torch.utils.data import Dataset, DataLoader
 from torch.utils.data.sampler import BatchSampler, RandomSampler
 from tqdm import tqdm
 import matplotlib.pyplot as plt
-import concurrent.futures
+import torch.multiprocessing as mp
 import scipy.stats
 import torch
 import numpy as np
-import os
 import copy
+#import traceback
 
 
 TRAININGITERS = 10000
@@ -147,11 +147,6 @@ def init_bn_net(HIDDEN_DIM, HIDDEN_NUM):
     net = nn.Sequential(*layers)
     return net
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-device = "cpu"
-
-loss_fn = nn.MSELoss()
-
 class CustomDataset(Dataset):
     def __init__(self, x_data, y_data):
         self.x_data = torch.from_numpy(x_data.astype(np.float32))
@@ -165,25 +160,6 @@ class CustomDataset(Dataset):
         x = self.x_data[index]
         y = self.y_data[index]
         return x,y
-
-if os.path.exists("out"):
-    os.system("rm -rf out")
-os.mkdir("out")
-
-print("generating noise")
-noise = generate_fractal_noise_2d([2000,2000],[2,2],octaves=2,persistence=.5)
-print("done generating noise")
-XX, YY = np.meshgrid(np.arange(-10, 10, .01),
-                            np.arange(-10, 10, .01))
-data = np.hstack((XX.ravel().reshape(-1, 1), 
-                        YY.ravel().reshape(-1, 1)))
-y = noise.reshape(-1, 1)
-Z = y.reshape(XX.shape)
-
-loss_fn = nn.MSELoss()
-custom_dataset = CustomDataset(data, y)
-data_loader = DataLoader(custom_dataset, 
-                            sampler=BatchSampler(RandomSampler(custom_dataset), batch_size=BATCHSIZE,drop_last=False),pin_memory=False if device=='cpu' else True)
 
 # find the best lr to train with and return this
 def optimize_lr(net):
@@ -268,9 +244,6 @@ def trainNetwork(net):
 
     return loss.item()
 
-largeDataLoader = DataLoader(custom_dataset,
-                            sampler=BatchSampler(RandomSampler(custom_dataset), batch_size=1000,drop_last=False),pin_memory=True if torch.cuda.is_available() else False)
-
 @torch.no_grad()
 def getTestLoss(net):
     X,Y = next(iter(largeDataLoader))
@@ -300,20 +273,25 @@ def init_random_seed():
 def train_evaluate_get_poly(hidden_dim, hidden_num, use_bn):
     init_random_seed()
     if use_bn:
-        net = init_bn_net(hidden_dim, hidden_num)  # Make sure this function accepts hidden dimensions
+        net = init_bn_net(hidden_dim, hidden_num).to(device)  # Make sure this function accepts hidden dimensions
     else:
-        net = init_net(hidden_dim, hidden_num)  # Make sure this function accepts hidden dimensions
+        net = init_net(hidden_dim, hidden_num).to(device)  # Make sure this function accepts hidden dimensions
     
     # Here, you should ensure that `init_net()` and `init_bn_net()` can be configured with `hidden_dim` and `hidden_num`.
     try:
         trainNetwork(net)  # Train the network
-    except Exception as e:        
+    except Exception as e:
+        with open('error.txt', 'a') as f:
+            f.write(f"Failed to train with {hidden_dim}, {hidden_num}, {use_bn} with error {e}\n")
+            #traceback.print_exc()
         return None
     test_loss = getTestLoss(net)  # Evaluate the network
     try:
-        polys = getPolys(net)  # Get the polygons
+        polys = getPolys(net.cpu())  # Get the polygons
     except Exception as e:
-        print(f"Failed to get polygons with {hidden_dim}, {hidden_num}, {use_bn} with error {e}")
+        with open('error.txt', 'a') as f:
+            f.write(f"Failed to get polygons with {hidden_dim}, {hidden_num}, {use_bn} with error {e}\n")
+            #traceback.print_exc()
         return None    
     poly_count = len(polys)  # Count the polygons
     
@@ -326,92 +304,126 @@ def mean_confidence_interval(data, confidence=0.95):
     h = se * scipy.stats.t.ppf((1 + confidence) / 2., n-1)
     return m, m-h, m+h
 
-# Parameters for without batch normalization
-params_without_bn = [(10 * i + 10, 3, False) for i in range(10)]*10
-params_without_bn += [(10, i + 2, False) for i in range(10) if i!=1]*10
-# Parameters for with batch normalization
-params_with_bn = [(10 * i + 10, 3, True) for i in range(10)]*10
-params_with_bn += [(10, i + 2, True) for i in range(10) if i!=1]*10
-# Combine all parameters for simplicity
-all_params = params_without_bn + params_with_bn
+def train_and_evaluate(args):
+    global data_loader
+    global largeDataLoader
+    global device
+    global loss_fn
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    loss_fn = nn.MSELoss()
+    param,dataset = args
+    data_loader = DataLoader(dataset, 
+                                sampler=BatchSampler(RandomSampler(dataset), batch_size=BATCHSIZE,drop_last=False),pin_memory=False if device=='cpu' else True)
+    largeDataLoader = DataLoader(dataset,
+                            sampler=BatchSampler(RandomSampler(dataset), batch_size=1000,drop_last=False),pin_memory=True if torch.cuda.is_available() else False)
+    # Unpack the parameters
+    dim, num, use_bn = param
+    return train_evaluate_get_poly(dim, num, use_bn)
 
-def run_concurrent_experiments(params):
+
+def run_concurrent_experiments(params,dataset):
     results = []
-    with concurrent.futures.ProcessPoolExecutor() as executor:
-        futures = [executor.submit(train_evaluate_get_poly, dim, num, use_bn) for (dim, num, use_bn) in params]
-        pbar = tqdm(concurrent.futures.as_completed(futures), total=len(all_params), desc="Processing")
-        for future in pbar:
-            result = future.result()
+
+    # Set start method to 'spawn' to avoid conflicts in CUDA context
+    mp.set_start_method('spawn', force=True)
+
+    # Create a Pool with the number of processes you want
+    with mp.Pool(processes=mp.cpu_count()) as pool:
+        # Map the train_and_evaluate function to the parameters and collect the results
+        # tqdm can be used to display a progress bar
+        combined_args = [(param, dataset) for param in params]
+        for result in tqdm(pool.imap(train_and_evaluate, combined_args), total=len(combined_args), desc="Processing"):
             if result is not None:
                 results.append(result)  # Add the result to the results list
-                pbar.set_postfix({"D" : result[0], 'N' : result[1], 'bn':result[-1],  "P": result[2], "L": result[3]})  # Update the progress bar
             else:
-                ft_idx = futures.index(future)
-                pbar.write(f"Failed to train with {params[ft_idx]}")
+                # Optionally handle failed experiments
+                print(f"Failed to train with parameters")
 
-
+    # Return the collected results
     return results
 
-# Execute all experiments concurrently
-results = run_concurrent_experiments(all_params)
+if __name__ == '__main__':
+    if torch.cuda.is_available():
+        print("Using the GPU")
+    # Parameters for without batch normalization
+    params_without_bn = [(10 * i + 10, 3, False) for i in range(10)]*10
+    params_without_bn += [(10, i + 2, False) for i in range(10) if i!=1]*10
+    # Parameters for with batch normalization
+    params_with_bn = [(10 * i + 10, 3, True) for i in range(10)]*10
+    params_with_bn += [(10, i + 2, True) for i in range(10) if i!=1]*10
+    # Combine all parameters for simplicity
+    all_params = params_without_bn + params_with_bn
+    print("generating noise")
+    noise = generate_fractal_noise_2d([2000,2000],[2,2],octaves=2,persistence=.5)
+    print("done generating noise")
+    XX, YY = np.meshgrid(np.arange(-10, 10, .01),
+                                np.arange(-10, 10, .01))
+    data = np.hstack((XX.ravel().reshape(-1, 1), 
+                            YY.ravel().reshape(-1, 1)))
+    y = noise.reshape(-1, 1)
+    Z = y.reshape(XX.shape)
 
-def plot_with(hidden_dim, hidden_num, bn):
-    assert hidden_dim < 0 or hidden_num < 0
-    if hidden_dim < 0:
-        X = [x for x, y, _, _, use_bn in results if use_bn == bn and y == hidden_num]
-        Y = [pc for x, y, pc, _, use_bn in results if use_bn == bn and y == hidden_num]
-        losses = [loss for x, y, _, loss, use_bn in results if use_bn == bn and y == hidden_num]
-    else:
-        X = [y for x, y, pc, _, use_bn in results if use_bn == bn and x == hidden_dim]
-        Y = [pc for x, y, pc, _, use_bn in results if use_bn == bn and x == hidden_dim]
-        losses = [loss for x, y, _, loss, use_bn in results if use_bn == bn and x == hidden_dim]
-    
-    X_processed = []
-    Y_processed = []
-    loss_processed = []
-    Y_low = []
-    Y_high = []
-    loss_low = []
-    loss_high = []
-    for val in set(X):
-        indices = [i for i, x in enumerate(X) if x == val]
-        if len(indices) >1:
-            mean, low ,high = mean_confidence_interval([Y[i] for i in indices])     
+    custom_dataset = CustomDataset(data, y)
+    # Execute all experiments concurrently
+    results = run_concurrent_experiments(all_params,custom_dataset)
+
+    def plot_with(hidden_dim, hidden_num, bn):
+        assert hidden_dim < 0 or hidden_num < 0
+        if hidden_dim < 0:
+            X = [x for x, y, _, _, use_bn in results if use_bn == bn and y == hidden_num]
+            Y = [pc for x, y, pc, _, use_bn in results if use_bn == bn and y == hidden_num]
+            losses = [loss for x, y, _, loss, use_bn in results if use_bn == bn and y == hidden_num]
         else:
-            mean = Y[indices[0]]
-            low = high = mean
-        X_processed.append(val)
-        Y_processed.append(mean)
-        Y_low.append(low)
-        Y_high.append(high)
-        if len(indices) >1:
-            mean, low ,high = mean_confidence_interval([losses[i] for i in indices])     
-        else:
-            mean = losses[indices[0]]
-            low = high = mean
-        loss_processed.append(mean)
-        loss_low.append(low)
-        loss_high.append(high)    
+            X = [y for x, y, pc, _, use_bn in results if use_bn == bn and x == hidden_dim]
+            Y = [pc for x, y, pc, _, use_bn in results if use_bn == bn and x == hidden_dim]
+            losses = [loss for x, y, _, loss, use_bn in results if use_bn == bn and x == hidden_dim]
         
-    X_processed, Y_processed, Y_low, Y_high, loss_processed, loss_low, loss_high = zip(*sorted(zip(X_processed, Y_processed, Y_low, Y_high, loss_processed, loss_low, loss_high)))
+        X_processed = []
+        Y_processed = []
+        loss_processed = []
+        Y_low = []
+        Y_high = []
+        loss_low = []
+        loss_high = []
+        for val in set(X):
+            indices = [i for i, x in enumerate(X) if x == val]
+            if len(indices) >1:
+                mean, low ,high = mean_confidence_interval([Y[i] for i in indices])     
+            else:
+                mean = Y[indices[0]]
+                low = high = mean
+            X_processed.append(val)
+            Y_processed.append(mean)
+            Y_low.append(low)
+            Y_high.append(high)
+            if len(indices) >1:
+                mean, low ,high = mean_confidence_interval([losses[i] for i in indices])     
+            else:
+                mean = losses[indices[0]]
+                low = high = mean
+            loss_processed.append(mean)
+            loss_low.append(low)
+            loss_high.append(high)    
+            
+        X_processed, Y_processed, Y_low, Y_high, loss_processed, loss_low, loss_high = zip(*sorted(zip(X_processed, Y_processed, Y_low, Y_high, loss_processed, loss_low, loss_high)))
 
-    plt.figure()
-    plt.plot(X_processed, Y_processed, label="Number of Polygons")
-    plt.fill_between(X_processed, Y_low, Y_high, alpha=0.3)
-    plt.title("BN" if bn else "Without BN")
-    plt.xlabel("Hidden Dimension" if hidden_dim < 0 else "Hidden Number")
-    plt.ylabel("Number of Polygons")
-    plt.legend()
-    ax = plt.gca()
-    ax2 = ax.twinx()
-    ax2.plot(X_processed, loss_processed, color='r', label='Test Loss')
-    ax2.fill_between(X_processed, loss_low, loss_high, alpha=0.3, color='r')
-    ax2.set_ylabel('Test Loss')
-    plt.legend()
+        plt.figure()
+        plt.plot(X_processed, Y_processed, label="Number of Polygons")
+        plt.fill_between(X_processed, Y_low, Y_high, alpha=0.3)
+        plt.title("BN" if bn else "Without BN")
+        plt.xlabel("Hidden Dimension" if hidden_dim < 0 else "Hidden Number")
+        plt.ylabel("Number of Polygons")
+        plt.legend()
+        ax = plt.gca()
+        ax2 = ax.twinx()
+        ax2.plot(X_processed, loss_processed, color='r', label='Test Loss')
+        ax2.fill_between(X_processed, loss_low, loss_high, alpha=0.3, color='r')
+        ax2.set_ylabel('Test Loss')
+        plt.legend()
 
 
-plot_with(-1, 3, False)
-plot_with(-1, 3, True)
-plot_with(10, -1, False)
-plot_with(10, -1, True)
-plt.show()
+    plot_with(-1, 3, False)
+    plot_with(-1, 3, True)
+    plot_with(10, -1, False)
+    plot_with(10, -1, True)
+    plt.show()
