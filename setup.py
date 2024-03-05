@@ -60,7 +60,7 @@ ext_modules = [
 
 setup(
     name="net_plotter",
-    version="0.1.0",  
+    version="0.1.4",  
     description="A script to visualize the piecewise linear nature of relu fully connected neural networks",
     ext_modules=ext_modules,
 )
