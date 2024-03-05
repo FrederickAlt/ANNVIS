@@ -9,7 +9,15 @@ lib_name = 'test.cpython-311-x86_64-linux-gnu.so'
 lib_path = os.path.join(os.path.dirname(__file__), lib_name)
 my_library = ctypes.CDLL(lib_path)
 
-def extract_params(net):
+def _count_parameters(model):
+    total_params = 0
+    for param in model.parameters():
+        # Multiply all dimensions of the parameter
+        total_params += param.numel()
+    return total_params
+
+
+def _extract_params(net):
     """
     This function extracts the parameters for the c backend from the given network. It incorporates the statistics of the batchnorm layers into the linear layers.
     """
@@ -17,7 +25,7 @@ def extract_params(net):
     for i in range(len(net)):  # Iterate through all layers
         if not isinstance(net[i], torch.nn.Linear) and not isinstance(net[i], torch.nn.ReLU) and not isinstance(net[i], torch.nn.BatchNorm1d):
             if isinstance(net[i], torch.nn.Sequential) or isinstance(net[i], torch.nn.ModuleList):
-                local_params = extract_params(net[i])
+                local_params = _extract_params(net[i])
                 params.extend(local_params)
             else:
                 print('\033[93m' + f"Warning: The model has a maybe unsupported structure. The child module {net[i]} may be incorrectly handled by the plotter." + '\033[0m')
@@ -60,8 +68,11 @@ def extract_params(net):
 
 # Compute the Polygones for the given network
 def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
+    assert net[0].in_features == 2, f"First layer has {net[0].in_features} input features, but 2 are expected. You can use linear_space_from_samples() or generate_random_linear_space combined with project_to_2d() to project the network input to 2D."
+    if _count_parameters(net) > 5000:
+        raise Warning("The network has more than 5000 parameters. This may take a long time to compute. You may use monte_carlo_reduce() to sample the domain and eliminate non switching neurons to increase speed.")
     # Convert net parameters to ctypes
-    arrays = [p.detach().contiguous().numpy().astype(np.float64) for p in extract_params(net)]
+    arrays = [p.detach().contiguous().numpy().astype(np.float64) for p in _extract_params(net)]
     shapes_c = [arr.reshape(arr.shape[0], -1).ctypes.shape_as(c_int32) for arr in arrays]
     buffer_list = [arr.ctypes.data_as(ctypes.POINTER(c_double)) for arr in arrays]
 
