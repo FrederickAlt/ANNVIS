@@ -55,3 +55,4 @@ def generate_random_linear_space(net):
 
 def project_to_2d(net, linear_space):
     return linear_space.project_network(net)
+    

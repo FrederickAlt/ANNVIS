@@ -22,8 +22,8 @@ def _vector_to_grayscale(vector):
     
 
 @torch.no_grad()
-def plotPolys(net,ax = None, coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10,lw=1):
-    _computePolys(net, x_min, x_max, y_min, y_max)
+def plotPolys(net,ax = None, coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10,lw=1,progress_bar=False):
+    _computePolys(net, x_min, x_max, y_min, y_max,progress_bar=progress_bar)
     lines, layer_labels = getLines(net,call_computePolys=False)
     N = max(layer_labels)
     if coloredLines:
@@ -42,8 +42,8 @@ def plotPolys(net,ax = None, coloredLines = True, x_min=-10, x_max=10, y_min=-10
 
 # Plot the gradients of the network as Background
 @torch.no_grad()
-def plotGradients(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10, lw=1):
-    _computePolys(net, x_min, x_max, y_min, y_max)
+def plotGradients(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10, lw=1,progress_bar=False):
+    _computePolys(net, x_min, x_max, y_min, y_max,progress_bar=progress_bar)
     lines, layer_labels = getLines(net,call_computePolys=False)
     polys = getPolys(net,call_computePolys=False)
     N = max(layer_labels)
@@ -80,8 +80,8 @@ def plotGradients(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min
 
 # Plot the network as a graph with the predicted output as the background
 @torch.no_grad()
-def plotNetwork(net,loss=lambda x : x, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10,lw=1):
-    _computePolys(net, x_min, x_max, y_min, y_max)
+def plotNetwork(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10,lw=1,progress_bar=False):
+    _computePolys(net, x_min, x_max, y_min, y_max,progress_bar=False)
     lines, layer_labels = getLines(net,call_computePolys=False)
     N = max(layer_labels)
     if coloredLines:
@@ -115,8 +115,8 @@ def plotNetwork(net,loss=lambda x : x, ax = None,coloredLines = True, x_min=-10,
     plt.contourf(XX, YY, Z, 100,cmap='jet')
     
 @torch.no_grad()
-def plotReflection(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10, lw=1):
-    _computePolys(net, x_min, x_max, y_min, y_max)
+def plotInclination(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10, lw=1,progress_bar=False):
+    _computePolys(net, x_min, x_max, y_min, y_max,progress_bar=progress_bar)
     lines, layer_labels = getLines(net,call_computePolys=False)
     polys = getPolys(net,call_computePolys=False)
     N = max(layer_labels)
