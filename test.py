@@ -1,7 +1,7 @@
 import numpy as np
 from matplotlib import pyplot as plt
 from torch import nn
-from net_plotter import plotNetwork
+from net_plotter import markov_reduce, plotNetworkApprox
 from matplotlib import pyplot as plt
 
 net = nn.Sequential(
@@ -16,6 +16,8 @@ net = nn.Sequential(
         nn.Linear(12, 1)
 )
 
-plotNetwork(net, x_min=-10, x_max=10, y_min=-10, y_max=10, coloredLines=False, progress_bar=True)
-plt.colorbar()
-plt.show()
+reduced = markov_reduce(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
+
+# Plot the reduced network
+
+plotNetworkApprox(reduced, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000)
