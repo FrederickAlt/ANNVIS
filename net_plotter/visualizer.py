@@ -81,7 +81,7 @@ def plotGradients(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min
 # Plot the network as a graph with the predicted output as the background
 @torch.no_grad()
 def plotNetwork(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min=-10, y_max=10,lw=1,progress_bar=False):
-    _computePolys(net, x_min, x_max, y_min, y_max,progress_bar=False)
+    _computePolys(net, x_min, x_max, y_min, y_max,progress_bar=progress_bar)
     lines, layer_labels = getLines(net,call_computePolys=False)
     N = max(layer_labels)
     if coloredLines:

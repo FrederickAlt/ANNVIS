@@ -7,7 +7,7 @@ import torch
 # Load the shared library
 lib_name = 'level_finder.so'
 lib_path = os.path.join(os.path.dirname(__file__), lib_name)
-my_library = ctypes.CDLL(lib_path)
+my_library_nopb = ctypes.CDLL(lib_path)
 
 lib_name = 'level_finder_pb.so'
 lib_path = os.path.join(os.path.dirname(__file__), lib_name)
@@ -72,11 +72,12 @@ def _extract_params(net):
 
 # Compute the Polygones for the given network
 def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10, progress_bar=False):
+    global my_library
     assert net[0].in_features == 2, f"First layer has {net[0].in_features} input features, but 2 are expected. You can use linear_space_from_samples() or generate_random_linear_space combined with project_to_2d() to project the network input to 2D."
     if _count_parameters(net) > 5000:
-        raise Warning("The network has more than 5000 parameters. This may take a long time to compute. You may use monte_carlo_reduce() to sample the domain and eliminate non switching neurons to increase speed.")
+        print(Warning("The network has more than 5000 parameters. This may take a long time to compute. You may use monte_carlo_reduce() to sample the domain and eliminate non switching neurons to increase speed."))
         if not progress_bar:
-            raise Warning("You may use the progress_bar=True parameter to display the progress.")
+            print(Warning("You may use the progress_bar=True parameter to display the progress."))
     # Convert net parameters to ctypes
     arrays = [p.detach().contiguous().numpy().astype(np.float64) for p in _extract_params(net)]
     shapes_c = [arr.reshape(arr.shape[0], -1).ctypes.shape_as(c_int32) for arr in arrays]
@@ -87,11 +88,8 @@ def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10, progress_bar=Fa
     shapes_ptr = (ctypes.POINTER(c_int32) * num_arrays)(*shapes_c)
     buffers_ptr = (ctypes.POINTER(c_double) * num_arrays)(*buffer_list)
 
-    # Call the C++ function      
-    if progress_bar:
-        err = my_library_pb.generate_polys(num_arrays, shapes_ptr, buffers_ptr, c_double(x_min), c_double(x_max), c_double(y_min), c_double(y_max))
-    else:  
-        err = my_library.generate_polys(num_arrays, shapes_ptr, buffers_ptr, c_double(x_min), c_double(x_max), c_double(y_min), c_double(y_max))
+    my_library = my_library_pb if progress_bar else my_library_nopb
+    err = my_library.generate_polys(num_arrays, shapes_ptr, buffers_ptr, c_double(x_min), c_double(x_max), c_double(y_min), c_double(y_max))
 
     if err:
         raise Exception("Error generating lines")
