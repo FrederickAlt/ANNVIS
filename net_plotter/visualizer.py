@@ -41,7 +41,7 @@ def plotPolys(net,ax = None, coloredLines = True, x_min=-10, x_max=10, y_min=-10
     ax.set_ylim(y_min, y_max)
     ax.axis('off')
 
-def plotNetworkApprox(net,ax = None, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000):
+def plotNetworkApprox(net, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000):
     device = next(net.parameters()).device
     coords = torch.stack(torch.meshgrid(
         torch.linspace(x_min, x_max, steps=resolution),
@@ -86,12 +86,9 @@ def plotNetworkApprox(net,ax = None, x_min=-10, x_max=10, y_min=-10, y_max=10, r
 
     out_texture=out_texture.detach().reshape(resolution,resolution)
     # Visualization
-    plt.figure(figsize=(10, 10))
-    plt.imshow(out_texture.cpu().numpy(), cmap='jet')  # Display the output
-    plt.imshow(edges.numpy())  # Display the edges
+    plt.imshow(out_texture.cpu().numpy(), extent = [-x_min,x_max,y_min,y_max],cmap='jet')  # Display the output
+    plt.imshow(edges.numpy(),extent = [x_min,x_max,y_min,y_max],)  # Display the edges
     plt.title('Detected Edges in Texture')
-    plt.axis('off')  # Hide the axes for clarity
-    plt.show()
     
 
 # Plot the gradients of the network as Background
