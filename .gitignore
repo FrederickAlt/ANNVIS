@@ -4,6 +4,7 @@ build/
 .vscode/
 *.py[cod]
 *$py.class
+data/*
 
 # C extensions
 *.so
