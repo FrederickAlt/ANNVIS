@@ -14,9 +14,14 @@ class Linear_Space():
         net = deepcopy(net)
         assert isinstance(net[0], torch.nn.Linear), "First layer must be a linear layer for project_network to work"
 
+        linear_layer = net[0]
         if net[0].bias is not None:
-            net[0].bias.data = net[0].bias.data - (net[0].weight @ self.support_vector).squeeze()
-        net[0].weight.data = net[0].weight.data @ self.directions
+            linear_layer.bias.data = net[0].bias.data - (net[0].weight @ self.support_vector).squeeze()
+        linear_layer.weight.data = net[0].weight.data @ self.directions
+
+        net[0] = torch.nn.Linear(2, linear_layer.out_features)
+        net[0].weight.data = linear_layer.weight.data
+        net[0].bias.data = linear_layer.bias.data
         
         return net
     
@@ -26,8 +31,9 @@ def linear_space_from_samples(samples):
     mean = torch.mean(samples, dim=0)
     centered_data = samples - mean
 
-    U, _, V = torch.linalg.svd(centered_data)
+    U, EV, V = torch.linalg.svd(centered_data)
     components = V[:2,:].T
+    components = torch.sqrt(EV[:2])[None,:] * components
     return Linear_Space(mean, components)
 
 

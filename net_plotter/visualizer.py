@@ -172,8 +172,8 @@ def plotInclinationApprox(net,ax = None, x_min=-10, x_max=10, y_min=-10, y_max=1
     grad_texture=grad_texture.detach().reshape(resolution,resolution)
     # Visualization
     plt.figure(figsize=(10, 10))
-    plt.imshow(grad_texture.cpu().numpy(), cmap='jet')  # Display the output
-    plt.imshow(edges.numpy())  # Display the edges
+    plt.imshow(grad_texture.cpu().numpy(),extent = [-x_min,x_max,y_min,y_max], cmap='jet')  # Display the output
+    plt.imshow(edges.numpy(),extent = [-x_min,x_max,y_min,y_max])  # Display the edges
     plt.title('Detected Edges in Texture')
     plt.axis('off')  # Hide the axes for clarity
     plt.show()
