@@ -75,7 +75,7 @@ def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10, progress_bar=Fa
     global my_library
     assert net[0].in_features == 2, f"First layer has {net[0].in_features} input features, but 2 are expected. You can use linear_space_from_samples() or generate_random_linear_space combined with project_to_2d() to project the network input to 2D."
     if _count_parameters(net) > 5000:
-        print(Warning("The network has more than 5000 parameters. This may take a long time to compute. You may use monte_carlo_reduce() to sample the domain and eliminate non switching neurons to increase speed."))
+        print(Warning("The network has more than 5000 parameters. This may take a long time to compute."))
         if not progress_bar:
             print(Warning("You may use the progress_bar=True parameter to display the progress."))
     # Convert net parameters to ctypes
