@@ -85,7 +85,7 @@ with torch.no_grad():
 
 train_linear_space = linear_space_from_samples(train_samples)
 test_linear_space = linear_space_from_samples(test_samples)
-train_projected = train_linear_space.project(train_samples[0])
+train_projected = train_linear_space.project(train_samples)
 test_projected = test_linear_space.project(test_samples)
 projected_net_train = project_to_2d(model, train_linear_space)
 projected_net_test = project_to_2d(model, test_linear_space)
