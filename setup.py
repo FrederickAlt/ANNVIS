@@ -6,6 +6,7 @@ DEBUG_LEVEL = 0
 WARNINGS = True
 PROGRESSBAR = True
 PRECISION = 1e-10
+MARGS = True
 
 if '--silent' in sys.argv:
     PROGRESSBAR = False
@@ -47,6 +48,10 @@ if not WARNINGS:
 
 if PROGRESSBAR:
     macros.append(('PROGRESSBAR',1))
+
+# if MARGS:
+#     macros.append(('MARGS',1))
+# margs=nativ mtune=native 0fast/fastmath
 
 # Define your C++ extension
 ext_modules = [
