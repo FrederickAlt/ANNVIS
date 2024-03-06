@@ -7,7 +7,7 @@ class Linear_Space():
         self.directions = directions
     
     def project(self, x):
-        return self.directions @ (x - self.support_vector)
+        return (x - self.support_vector)@self.directions
     
     # empedd the linear space into the network input domain to reduce the dimensionality of the input
     def project_network(self, net):
