@@ -41,7 +41,7 @@ def plotPolys(net,ax = None, coloredLines = True, x_min=-10, x_max=10, y_min=-10
     ax.set_ylim(y_min, y_max)
     ax.axis('off')
 
-def plotNetworkApprox(net, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000):
+def plotNetworkApprox(net,output_reducer=None, rgb=False, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000,threshold=0.00001):
     device = next(net.parameters()).device
     coords = torch.stack(torch.meshgrid(
         torch.linspace(x_min, x_max, steps=resolution),
@@ -50,7 +50,11 @@ def plotNetworkApprox(net, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=
     # Process in batches and collect gradients
     # Initialize texture for gradient magnitudes
     grad_texture = torch.zeros(resolution * resolution, device=device)
-    out_texture = torch.zeros(resolution * resolution, device=device)
+    if output_reducer is not None:
+        if rgb:
+            out_texture = torch.zeros(resolution * resolution,3, device=device)
+        else:
+            out_texture = torch.zeros(resolution * resolution, device=device)
     
     # Process in batches
     for i in range(0, coords.size(0), batch_size):
@@ -60,11 +64,16 @@ def plotNetworkApprox(net, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=
                                          grad_outputs=torch.ones_like(batch_output),
                                          create_graph=False)[0]
         grad_texture[i:i+batch_size] = batch_grad.norm(dim=1)
-        out_texture[i:i+batch_size] = batch_output.squeeze()
+        if output_reducer is not None:
+            out_texture[i:i+batch_size] = output_reducer(batch_output.squeeze())
 
     # Move texture to CPU and reshape
     grad_texture = grad_texture.view(resolution, resolution).cpu()
-    out_texture = out_texture.view(resolution, resolution).cpu()
+    if output_reducer is not None:
+        if rgb:
+            out_texture = out_texture.view(resolution, resolution,3).cpu()
+        else:
+            out_texture = out_texture.view(resolution, resolution).cpu()
     
     # Define the filters
     filter_x = torch.tensor([-1, 0, 1], dtype=torch.float32).repeat(3, 1).view(1, 1, 3, 3)
@@ -82,11 +91,15 @@ def plotNetworkApprox(net, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=
 
     edges = torch.zeros((*grad_mag.shape,4), dtype=torch.float32)
     edges[...,3] = 1
-    edges[...,3] = (grad_mag > 0.000001).float()
+    edges[...,3] = (grad_mag > threshold).float()
 
-    out_texture=out_texture.detach().reshape(resolution,resolution)
+    if output_reducer is not None:
+        if rgb:
+            out_texture=out_texture.detach().reshape(resolution,resolution,3)
+        else:
+            out_texture=out_texture.detach().reshape(resolution,resolution)
     # Visualization
-    plt.imshow(out_texture.cpu().numpy(), extent = [-x_min,x_max,y_min,y_max],cmap='jet')  # Display the output
+        plt.imshow(out_texture.cpu().numpy(), extent = [x_min,x_max,y_min,y_max])  # Display the output
     plt.imshow(edges.numpy(),extent = [x_min,x_max,y_min,y_max],)  # Display the edges
     plt.title('Detected Edges in Texture')
     
@@ -129,7 +142,7 @@ def plotGradients(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min
     ax.add_collection(poly_collection)
     ax.autoscale_view()
 
-def plotInclinationApprox(net,ax = None, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000):
+def plotInclinationApprox(net, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000,threshold=0.00001):
     device = next(net.parameters()).device
     coords = torch.stack(torch.meshgrid(
         torch.linspace(x_min, x_max, steps=resolution),
@@ -167,7 +180,7 @@ def plotInclinationApprox(net,ax = None, x_min=-10, x_max=10, y_min=-10, y_max=1
 
     edges = torch.zeros((*grad_mag.shape,4), dtype=torch.float32)
     edges[...,3] = 1
-    edges[...,3] = (grad_mag > 0.000001).float()
+    edges[...,3] = (grad_mag > threshold).float()
 
     grad_texture=grad_texture.detach().reshape(resolution,resolution)
     # Visualization

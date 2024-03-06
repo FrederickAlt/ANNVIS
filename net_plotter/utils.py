@@ -7,7 +7,7 @@ class Linear_Space():
         self.directions = directions
     
     def project(self, x):
-        return (x - self.support_vector)@self.directions
+        return ((x - self.support_vector)@self.directions)
     
     # empedd the linear space into the network input domain to reduce the dimensionality of the input
     def project_network(self, net):
@@ -33,7 +33,7 @@ def linear_space_from_samples(samples):
 
     U, EV, V = torch.linalg.svd(centered_data)
     components = V[:2,:].T
-    components = torch.sqrt(EV[:2])[None,:] * components
+    #components = torch.sqrt(EV[:2])[None,:] * components
     return Linear_Space(mean, components)
 
 
