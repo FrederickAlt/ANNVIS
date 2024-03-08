@@ -10,6 +10,8 @@ import shutil
 from torchvision.datasets import MNIST
 from torch.utils.data import DataLoader
 from net_plotter import plotNetworkApprox, linear_space_from_samples, project_to_2d,create_gif,plotNetworkActivations
+from torch.utils.data import DataLoader
+from torch.utils.data import Subset
 
 # Set device
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -20,15 +22,32 @@ input_size = 28 * 28  # images are 28x28 pixels
 hidden_size = 200
 hidden_depth = 2
 num_classes = 10
-num_epochs = 200
-batch_size = 64
+num_epochs = 10
+batch_size = 200
 learning_rate = 0.001
 
 # MNIST dataset
 train_dataset = MNIST(root='data', train=True, transform=transforms.ToTensor(), download=True)
 test_dataset = MNIST(root='data', train=False, transform=transforms.ToTensor())
 
-train_loader = DataLoader(dataset=train_dataset, batch_size=batch_size, shuffle=True)
+indices_per_class = {i: [] for i in range(10)}
+
+# Sort data into classes
+for idx, (_, label) in enumerate(train_dataset):
+    indices_per_class[label].append(idx)
+
+# Select 100 random samples from each class
+selected_indices = []
+for i in range(10):
+    indices = indices_per_class[i]
+    torch.randperm(len(indices))[:100]
+    selected_indices.extend(indices[:100])
+
+# Now create the reduced dataset
+reduced_train_dataset = Subset(train_dataset, selected_indices)
+
+# Optional: Create DataLoader for training (with shuffling)
+train_loader = DataLoader(reduced_train_dataset, batch_size=64, shuffle=True)
 test_loader = DataLoader(dataset=test_dataset, batch_size=batch_size, shuffle=False)
 
 # get 3 samples from the dataset
@@ -146,5 +165,7 @@ with torch.no_grad():
 
     print(f'Accuracy of the network on the 10000 test images: {100 * correct / total}%')
 
-create_gif('train_epoch', 'results')
-create_gif('test_epoch', 'results')
+create_gif('train_out', 'results')
+create_gif('test_out', 'results')
+create_gif('train_act', 'results')
+create_gif('test_act', 'results')
