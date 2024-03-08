@@ -7,6 +7,33 @@ import matplotlib.colors as mcolors
 from torch.func import grad
 from math import pi
 from torch.nn import functional as F
+import torch.nn as nn
+from copy import deepcopy
+
+def _convert_network_to_count(original_net):
+    # Deep copy the original network to retain its structure and parameters
+    new_net = deepcopy(original_net)
+    
+    # Modify the copied network
+    class CountingNetwork(nn.Module):
+        def __init__(self, model):
+            super().__init__()
+            self.model = model  # The deep-copied original network
+
+        def forward(self, x):
+            total_activated = 0
+            # Iterate over each layer in the model
+            for layer in self.model:
+                x = layer(x)
+                if isinstance(layer, nn.ReLU):
+                    # Count activated neurons (post-ReLU activation)
+                    total_activated += torch.count_nonzero(x, dim=1)
+            # Return total count of activated neurons
+            return total_activated.view(-1, 1),x  # Ensure output shape consistency
+
+    # Return the modified network wrapped in the CountingNetwork class
+    return CountingNetwork(new_net)
+    
 
 def _vector_to_rgb(vector):
     # Calculate the angle (hue) and magnitude (brightness) of the vector
@@ -41,15 +68,17 @@ def plotPolys(net,ax = None, coloredLines = True, x_min=-10, x_max=10, y_min=-10
     ax.set_ylim(y_min, y_max)
     ax.axis('off')
 
-def plotNetworkApprox(net,output_reducer=None, rgb=False, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000,threshold=0.00001):
+@torch.no_grad()
+def plotNetworkApprox(net,output_reducer=None, rgb=False, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000):
     device = next(net.parameters()).device
+    net = _convert_network_to_count(net)
     coords = torch.stack(torch.meshgrid(
         torch.linspace(x_min, x_max, steps=resolution),
         torch.linspace(y_min, y_max, steps=resolution)), dim=-1).reshape(-1, 2).to(device)
     coords.requires_grad_(True)  # Enable gradient computation on GPU
     # Process in batches and collect gradients
     # Initialize texture for gradient magnitudes
-    grad_texture = torch.zeros(resolution * resolution, device=device)
+    act_texture = torch.zeros(resolution * resolution, device=device,dtype=torch.int32)
     if output_reducer is not None:
         if rgb:
             out_texture = torch.zeros(resolution * resolution,3, device=device)
@@ -59,16 +88,13 @@ def plotNetworkApprox(net,output_reducer=None, rgb=False, x_min=-10, x_max=10, y
     # Process in batches
     for i in range(0, coords.size(0), batch_size):
         batch_coords = coords[i:i+batch_size].requires_grad_(True)
-        batch_output = net(batch_coords)
-        batch_grad = torch.autograd.grad(outputs=batch_output, inputs=batch_coords,
-                                         grad_outputs=torch.ones_like(batch_output),
-                                         create_graph=False)[0]
-        grad_texture[i:i+batch_size] = batch_grad.norm(dim=1)
-        if output_reducer is not None:            
+        batch_act,batch_output = net(batch_coords)        
+        act_texture[i:i+batch_size] = batch_act.squeeze()
+        if output_reducer is not None:
             out_texture[i:i+batch_size] = output_reducer(batch_output.squeeze())
 
     # Move texture to CPU and reshape
-    grad_texture = grad_texture.view(resolution, resolution).cpu()
+    act_texture = act_texture.view(resolution, resolution).swapaxes(0,1).cpu()
     if output_reducer is not None:
         if rgb:
             out_texture = out_texture.view(resolution, resolution,3).swapaxes(0,1).cpu()
@@ -76,22 +102,19 @@ def plotNetworkApprox(net,output_reducer=None, rgb=False, x_min=-10, x_max=10, y
             out_texture = out_texture.view(resolution, resolution).swapaxes(0,1).cpu()
     
     # Define the filters
-    filter_x = torch.tensor([-1, 0, 1], dtype=torch.float32).repeat(3, 1).view(1, 1, 3, 3)
+    filter_x = torch.tensor([-1, 0, 1], dtype=torch.int32).repeat(3, 1).view(1, 1, 3, 3)
     filter_y = filter_x.transpose(2, 3)  # Transpose to get the y-direction filter
 
     # Ensure 'texture' is 4D: (batch_size, channels, height, width)
-    texture_4d = grad_texture.unsqueeze(0).unsqueeze(0)
+    texture_4d = act_texture.unsqueeze(0).unsqueeze(0)
 
     # Apply the filters
-    grad_x = F.conv2d(texture_4d, filter_x, padding=1)
-    grad_y = F.conv2d(texture_4d, filter_y, padding=1)
+    grad_x = F.conv2d(texture_4d, filter_x, padding=1).squeeze()
+    grad_y = F.conv2d(texture_4d, filter_y, padding=1).squeeze()
 
-    # Calculate the magnitude of the gradient
-    grad_mag = torch.sqrt(grad_x ** 2 + grad_y ** 2).squeeze()
-
-    edges = torch.zeros((*grad_mag.shape,4), dtype=torch.float32)
+    edges = torch.zeros((*grad_x.shape,4), dtype=torch.float32)
     edges[...,3] = 1
-    edges[...,3] = (grad_mag > threshold).float()
+    edges[...,3] = (grad_x != 0 ) | (grad_y != 0)
 
     if output_reducer is not None:
         if rgb:
@@ -142,54 +165,49 @@ def plotGradients(net, ax = None,coloredLines = True, x_min=-10, x_max=10, y_min
     ax.add_collection(poly_collection)
     ax.autoscale_view()
 
-def plotInclinationApprox(net, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000,threshold=0.00001):
+@torch.no_grad()
+def plotNetworkActivations(net,rgb=False, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=1000, batch_size=1000):
     device = next(net.parameters()).device
+    net = _convert_network_to_count(net)
     coords = torch.stack(torch.meshgrid(
         torch.linspace(x_min, x_max, steps=resolution),
         torch.linspace(y_min, y_max, steps=resolution)), dim=-1).reshape(-1, 2).to(device)
     coords.requires_grad_(True)  # Enable gradient computation on GPU
     # Process in batches and collect gradients
     # Initialize texture for gradient magnitudes
-    grad_texture = torch.zeros(resolution * resolution, device=device)
+    act_texture = torch.zeros(resolution * resolution, device=device,dtype=torch.int32)
     
     # Process in batches
     for i in range(0, coords.size(0), batch_size):
         batch_coords = coords[i:i+batch_size].requires_grad_(True)
-        batch_output = net(batch_coords)
-        batch_grad = torch.autograd.grad(outputs=batch_output, inputs=batch_coords,
-                                         grad_outputs=torch.ones_like(batch_output),
-                                         create_graph=False)[0]
-        grad_texture[i:i+batch_size] = batch_grad.norm(dim=1)
+        batch_act,batch_output = net(batch_coords)        
+        act_texture[i:i+batch_size] = batch_act.squeeze()
 
     # Move texture to CPU and reshape
-    grad_texture = grad_texture.view(resolution, resolution).cpu()
+    act_texture = act_texture.view(resolution, resolution).swapaxes(0,1).cpu()
     
     # Define the filters
-    filter_x = torch.tensor([-1, 0, 1], dtype=torch.float32).repeat(3, 1).view(1, 1, 3, 3)
+    filter_x = torch.tensor([-1, 0, 1], dtype=torch.int32).repeat(3, 1).view(1, 1, 3, 3)
     filter_y = filter_x.transpose(2, 3)  # Transpose to get the y-direction filter
 
     # Ensure 'texture' is 4D: (batch_size, channels, height, width)
-    texture_4d = grad_texture.unsqueeze(0).unsqueeze(0)
+    texture_4d = act_texture.unsqueeze(0).unsqueeze(0)
 
     # Apply the filters
-    grad_x = F.conv2d(texture_4d, filter_x, padding=1)
-    grad_y = F.conv2d(texture_4d, filter_y, padding=1)
+    grad_x = F.conv2d(texture_4d, filter_x, padding=1).squeeze()
+    grad_y = F.conv2d(texture_4d, filter_y, padding=1).squeeze()
 
     # Calculate the magnitude of the gradient
-    grad_mag = torch.sqrt(grad_x ** 2 + grad_y ** 2).squeeze()
 
-    edges = torch.zeros((*grad_mag.shape,4), dtype=torch.float32)
+    edges = torch.zeros((*grad_x.shape,4), dtype=torch.float32)
     edges[...,3] = 1
-    edges[...,3] = (grad_mag > threshold).float()
+    edges[...,3] = (grad_x != 0 ) | (grad_y != 0)
 
-    grad_texture=grad_texture.detach().reshape(resolution,resolution)
     # Visualization
-    plt.figure(figsize=(10, 10))
-    plt.imshow(grad_texture.cpu().numpy(),extent = [-x_min,x_max,y_min,y_max], cmap='jet')  # Display the output
-    plt.imshow(edges.numpy(),extent = [-x_min,x_max,y_min,y_max])  # Display the edges
+    plt.imshow(act_texture.cpu().numpy(), extent = [x_min,x_max,y_min,y_max],origin="lower")  # Display the output
+    plt.colorbar()
+    plt.imshow(edges.numpy(),extent = [x_min,x_max,y_min,y_max],origin="lower")  # Display the edges
     plt.title('Detected Edges in Texture')
-    plt.axis('off')  # Hide the axes for clarity
-    plt.show()
 
 # Plot the network as a graph with the predicted output as the background
 @torch.no_grad()

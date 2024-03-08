@@ -9,7 +9,7 @@ import os
 import shutil
 from torchvision.datasets import MNIST
 from torch.utils.data import DataLoader
-from net_plotter import plotNetworkApprox, linear_space_from_samples, project_to_2d,create_gif
+from net_plotter import plotNetworkApprox, linear_space_from_samples, project_to_2d,create_gif,plotNetworkActivations
 
 # Set device
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -17,7 +17,8 @@ matplotlib.use('Agg')
 
 # Hyperparameters
 input_size = 28 * 28  # images are 28x28 pixels
-hidden_size = 500
+hidden_size = 200
+hidden_depth = 2
 num_classes = 10
 num_epochs = 200
 batch_size = 64
@@ -48,12 +49,13 @@ for i in range(3):
 test_samples = torch.cat(test_samples, dim=0)
 print(f"Sampled {len(set(test_classes))} classes")
 
+layers = [nn.Linear(input_size, hidden_size), nn.ReLU()]
+for i in range(hidden_depth - 1):
+    layers.extend([nn.Linear(hidden_size, hidden_size), nn.ReLU()])
+layers.append(nn.Linear(hidden_size, num_classes))
+
 # Fully connected neural network model
-model = nn.Sequential(
-    nn.Linear(input_size, hidden_size),
-    nn.ReLU(),
-    nn.Linear(hidden_size, num_classes)
-).to(device)
+model = nn.Sequential(*layers).to(device)
 
 # Loss and optimizer
 criterion = nn.CrossEntropyLoss()
@@ -64,7 +66,7 @@ if os.path.exists('results'):
 
 os.makedirs('results')
 
-def generate_plot(model,epoch):
+def generate_plot(model,epoch,activations):
     train_linear_space = linear_space_from_samples(train_samples)
     test_linear_space = linear_space_from_samples(test_samples)
     train_projected = train_linear_space.project(train_samples).cpu()
@@ -74,24 +76,36 @@ def generate_plot(model,epoch):
     output_train_reducer = lambda X: F.softmax(torch.stack((X[:, train_classes[0]], X[:, train_classes[1]], X[:, train_classes[2]]), dim=-1), dim=-1)
     output_test_reducer = lambda X: F.softmax(torch.stack((X[:, test_classes[0]], X[:, test_classes[1]], X[:, test_classes[2]]), dim=-1), dim=-1)
 
-
-    plt.figure()
-    plotNetworkApprox(projected_net_train,output_reducer=output_train_reducer,rgb=True,resolution=2000)
+    plt.figure(figsize=(10, 10),dpi=320)
+    if activations:
+        plotNetworkActivations(projected_net_train,rgb=True,resolution=2000)
+    else:
+        plotNetworkApprox(projected_net_train, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=2000, output_reducer=output_train_reducer,rgb=True)
     plt.scatter(train_projected[0, 0], train_projected[0, 1], marker='X', color='r', label=str(train_classes[0]),edgecolors='k',s=1000,linewidth=5)
     plt.scatter(train_projected[1, 0], train_projected[1, 1], marker='X', color='g', label=str(train_classes[1]),edgecolors='k',s=1000,linewidth=5)
     plt.scatter(train_projected[2, 0], train_projected[2, 1], marker='X', color='b', label=str(train_classes[2]),edgecolors='k',s=1000,linewidth=5)
     plt.legend()
     plt.title(f'Train samples - epoch={epoch}')
-    plt.savefig(f"results/train_epoch{epoch}.png")
-    plt.figure()
-    plotNetworkApprox(projected_net_test,output_reducer=output_test_reducer,rgb=True, resolution=2000)
+    if activations:
+        plt.savefig(f"results/train_act{epoch}.png")
+    else:
+        plt.savefig(f"results/train_out{epoch}.png")
+    plt.close()
+    plt.figure(figsize=(10, 10),dpi=320)    
+    if activations:
+        plotNetworkActivations(projected_net_test,rgb=True, resolution=2000)
+    else:
+        plotNetworkApprox(projected_net_test, x_min=-10, x_max=10, y_min=-10, y_max=10, resolution=2000, output_reducer=output_test_reducer,rgb=True)
     plt.scatter(test_projected[0, 0], test_projected[0, 1], marker='X', color='r', label=str(test_classes[0]),edgecolors='k',s=1000,linewidth=5)
     plt.scatter(test_projected[1, 0], test_projected[1, 1], marker='X', color='g', label=str(test_classes[1]),edgecolors='k',s=1000,linewidth=5)
     plt.scatter(test_projected[2, 0], test_projected[2, 1], marker='X', color='b', label=str(test_classes[2]),edgecolors='k',s=1000,linewidth=5)
     plt.legend()
     plt.title('Test samples')    
-    plt.savefig(f"results/test_epoch{epoch}.png")
-    optimizer.zero_grad()
+    if activations:
+        plt.savefig(f"results/test_act{epoch}.png")
+    else:
+        plt.savefig(f"results/test_out{epoch}.png")
+    plt.close()
 
 # Train the model
 for epoch in range(num_epochs):
@@ -110,7 +124,10 @@ for epoch in range(num_epochs):
 
         if (batch_idx + 1) % 100 == 0:
             print(f'Epoch [{epoch+1}/{num_epochs}], Step [{batch_idx+1}/{len(train_loader)}], Loss: {loss.item():.4f}', end='\r')
-    generate_plot(model,epoch)
+    print("generating plot",end='\r')
+    generate_plot(model,epoch,activations=False)
+    generate_plot(model,epoch,activations=True)
+    print("plot generated")
 
 print()
 
