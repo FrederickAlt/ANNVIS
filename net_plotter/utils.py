@@ -3,11 +3,11 @@ from copy import deepcopy
 
 class Linear_Space():
     def __init__(self, mean, directions):
-        self.support_vector = mean
+        self.mean = mean
         self.directions = directions
     
     def project(self, x):
-        return ((x - self.support_vector)@self.directions)
+        return ((x - self.mean)@self.directions.T)
     
     # empedd the linear space into the network input domain to reduce the dimensionality of the input
     def project_network(self, net):
@@ -16,8 +16,8 @@ class Linear_Space():
 
         linear_layer = net[0]
         if net[0].bias is not None:
-            linear_layer.bias.data = net[0].bias.data - (net[0].weight @ self.support_vector).squeeze()
-        linear_layer.weight.data = net[0].weight.data @ self.directions
+            linear_layer.bias.data = net[0].bias.data - (net[0].weight @ self.mean).squeeze()
+        linear_layer.weight.data = net[0].weight.data @ self.directions.T
 
         net[0] = torch.nn.Linear(2, linear_layer.out_features)
         net[0].weight.data = linear_layer.weight.data
@@ -31,10 +31,19 @@ def linear_space_from_samples(samples):
     mean = torch.mean(samples, dim=0)
     centered_data = samples - mean
 
-    U, EV, V = torch.linalg.svd(centered_data)
-    components = V[:2,:].T
-    #components = torch.sqrt(EV[:2])[None,:] * components
-    return Linear_Space(mean, components)
+    X = centered_data @ centered_data.T
+
+    # compute the eigenvalues and eigenvectors
+    eigenvalues, eigenvectors = torch.linalg.eig(X)
+    # sort the eigenvectors by the eigenvalues
+    sorted_indices = torch.argsort(eigenvalues.real, descending=True)
+    scalings = torch.sqrt(eigenvalues.real[sorted_indices[:2]])
+    directions = eigenvectors[:, sorted_indices[:2]]
+    directions = directions.real.T
+    directions /= scalings[:,None]
+    directions = directions @ centered_data
+    return Linear_Space(mean, directions)
+
 
 
 def generate_random_linear_space(net):
@@ -53,4 +62,3 @@ def generate_random_linear_space(net):
 
 def project_to_2d(net, linear_space):
     return linear_space.project_network(net)
-        

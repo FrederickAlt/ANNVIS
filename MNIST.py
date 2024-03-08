@@ -15,7 +15,7 @@ device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 input_size = 28 * 28  # images are 28x28 pixels
 hidden_size = 500
 num_classes = 10
-num_epochs = 3
+num_epochs = 1
 batch_size = 64
 learning_rate = 0.001
 
@@ -102,16 +102,18 @@ output_test_reducer = lambda X: F.softmax(torch.stack((X[:, test_classes[0]], X[
 
 plt.figure()
 plotNetworkApprox(projected_net_train,output_reducer=output_train_reducer,rgb=True,resolution=2000)
-plt.scatter(train_projected[0, 1], train_projected[0, 0], marker='x', color='r', label=str(train_classes[0]))
-plt.scatter(train_projected[1, 1], train_projected[1, 0], marker='x', color='g', label=str(train_classes[1]))
-plt.scatter(train_projected[2, 1], train_projected[2, 0], marker='x', color='b', label=str(train_classes[2]))
+print(train_projected)
+plt.scatter(train_projected[0, 0], train_projected[0, 1], marker='x', color='r', label=str(train_classes[0]), s=100, edgecolors='k')
+plt.scatter(train_projected[1, 0], train_projected[1, 1], marker='x', color='g', label=str(train_classes[1]),s=100, edgecolors='k')
+plt.scatter(train_projected[2, 0], train_projected[2, 1], marker='x', color='b', label=str(train_classes[2]),s=100, edgecolors='k')
 plt.legend()
 plt.title('Train samples')
 plt.figure()
 plotNetworkApprox(projected_net_test,output_reducer=output_test_reducer,rgb=True, resolution=2000)
-plt.scatter(test_projected[0, 1], test_projected[0, 0], marker='x', color='r', label=str(test_classes[0]))
-plt.scatter(test_projected[1, 1], test_projected[1, 0], marker='x', color='g', label=str(test_classes[1]))
-plt.scatter(test_projected[2, 1], test_projected[2, 0], marker='x', color='b', label=str(test_classes[2]))
+print(test_projected)
+plt.scatter(test_projected[0, 0], test_projected[0, 1], marker='x', color='r', label=str(test_classes[0]),s=100, edgecolors='k')
+plt.scatter(test_projected[1, 0], test_projected[1, 1], marker='x', color='g', label=str(test_classes[1]),s=100, edgecolors='k')
+plt.scatter(test_projected[2, 0], test_projected[2, 1], marker='x', color='b', label=str(test_classes[2]),s=100, edgecolors='k')
 plt.legend()
 plt.title('Test samples')
 plt.show()

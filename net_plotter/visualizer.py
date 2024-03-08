@@ -64,16 +64,16 @@ def plotNetworkApprox(net,output_reducer=None, rgb=False, x_min=-10, x_max=10, y
                                          grad_outputs=torch.ones_like(batch_output),
                                          create_graph=False)[0]
         grad_texture[i:i+batch_size] = batch_grad.norm(dim=1)
-        if output_reducer is not None:
+        if output_reducer is not None:            
             out_texture[i:i+batch_size] = output_reducer(batch_output.squeeze())
 
     # Move texture to CPU and reshape
     grad_texture = grad_texture.view(resolution, resolution).cpu()
     if output_reducer is not None:
         if rgb:
-            out_texture = out_texture.view(resolution, resolution,3).cpu()
+            out_texture = out_texture.view(resolution, resolution,3).swapaxes(0,1).cpu()
         else:
-            out_texture = out_texture.view(resolution, resolution).cpu()
+            out_texture = out_texture.view(resolution, resolution).swapaxes(0,1).cpu()
     
     # Define the filters
     filter_x = torch.tensor([-1, 0, 1], dtype=torch.float32).repeat(3, 1).view(1, 1, 3, 3)
@@ -99,8 +99,8 @@ def plotNetworkApprox(net,output_reducer=None, rgb=False, x_min=-10, x_max=10, y
         else:
             out_texture=out_texture.detach().reshape(resolution,resolution)
     # Visualization
-        plt.imshow(out_texture.cpu().numpy(), extent = [x_min,x_max,y_min,y_max])  # Display the output
-    plt.imshow(edges.numpy(),extent = [x_min,x_max,y_min,y_max],)  # Display the edges
+        plt.imshow(out_texture.cpu().numpy(), extent = [x_min,x_max,y_min,y_max],origin="lower")  # Display the output
+    plt.imshow(edges.numpy(),extent = [x_min,x_max,y_min,y_max],origin="lower")  # Display the edges
     plt.title('Detected Edges in Texture')
     
 
