@@ -22,32 +22,16 @@ input_size = 28 * 28  # images are 28x28 pixels
 hidden_size = 200
 hidden_depth = 2
 num_classes = 10
-num_epochs = 10
-batch_size = 200
+num_epochs = 200
+batch_size = 64
 learning_rate = 0.001
 
 # MNIST dataset
 train_dataset = MNIST(root='data', train=True, transform=transforms.ToTensor(), download=True)
 test_dataset = MNIST(root='data', train=False, transform=transforms.ToTensor())
 
-indices_per_class = {i: [] for i in range(10)}
-
-# Sort data into classes
-for idx, (_, label) in enumerate(train_dataset):
-    indices_per_class[label].append(idx)
-
-# Select 100 random samples from each class
-selected_indices = []
-for i in range(10):
-    indices = indices_per_class[i]
-    torch.randperm(len(indices))[:100]
-    selected_indices.extend(indices[:100])
-
-# Now create the reduced dataset
-reduced_train_dataset = Subset(train_dataset, selected_indices)
-
 # Optional: Create DataLoader for training (with shuffling)
-train_loader = DataLoader(reduced_train_dataset, batch_size=64, shuffle=True)
+train_loader = DataLoader(test_dataset, batch_size=64, shuffle=True)
 test_loader = DataLoader(dataset=test_dataset, batch_size=batch_size, shuffle=False)
 
 # get 3 samples from the dataset
@@ -126,8 +110,19 @@ def generate_plot(model,epoch,activations):
         plt.savefig(f"results/test_out{epoch}.png")
     plt.close()
 
+train_losses = []
+train_accs = []
+test_losses = []
+test_accs = []
+
 # Train the model
 for epoch in range(num_epochs):
+    total_loss = 0
+    total = 0
+    correct = 0
+    
+    # Train the model
+    model.train()
     for batch_idx, (data, targets) in enumerate(train_loader):
         data = data.view(data.size(0), -1).to(device)  # Flatten the data
         targets = targets.to(device)
@@ -136,36 +131,55 @@ for epoch in range(num_epochs):
         scores = model(data)
         loss = criterion(scores, targets)
 
+        total += targets.size(0)
+        _, predictions = scores.max(1)
+        correct += (predictions == targets).sum().item()
+
         # Backward pass and optimize
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
+        total_loss += loss.item()
 
         if (batch_idx + 1) % 100 == 0:
             print(f'Epoch [{epoch+1}/{num_epochs}], Step [{batch_idx+1}/{len(train_loader)}], Loss: {loss.item():.4f}', end='\r')
+    print()
     print("generating plot",end='\r')
     generate_plot(model,epoch,activations=False)
     generate_plot(model,epoch,activations=True)
     print("plot generated")
+    train_losses.append(total_loss / len(train_loader))
+    test_accs.append(100 * correct / total)
 
-print()
+    # Test the model
+    model.eval()
+    with torch.no_grad():
+        correct = 0
+        total = 0
+        for data, targets in test_loader:
+            # Move data to device and flatten
+            data = data.view(data.size(0), -1).to(device)  # Flatten the data
+            targets = targets.to(device)
+            scores = model(data)
+            _, predictions = scores.max(1)
+            loss = criterion(scores, targets)
+            total_loss += loss.item()
+            total += targets.size(0)
+            correct += (predictions == targets).sum().item()
 
-# Test the model
-with torch.no_grad():
-    correct = 0
-    total = 0
-    for data, targets in test_loader:
-        # Move data to device and flatten
-        data = data.view(data.size(0), -1).to(device)  # Flatten the data
-        targets = targets.to(device)
-        scores = model(data)
-        _, predictions = scores.max(1)
-        total += targets.size(0)
-        correct += (predictions == targets).sum().item()
-
-    print(f'Accuracy of the network on the 10000 test images: {100 * correct / total}%')
+        print(f'Accuracy of the network on the 10000 test images: {100 * correct / total}%')
+        test_losses.append(total_loss / len(test_loader))
+        test_accs.append(100 * correct / total)
 
 create_gif('train_out', 'results')
 create_gif('test_out', 'results')
 create_gif('train_act', 'results')
 create_gif('test_act', 'results')
+plt.figure(figsize=(10, 5))
+plt.plot(train_losses, label='Train loss')
+plt.plot(test_losses, label='Test loss')
+plt.legend()
+plt.figure(figsize=(10, 5))
+plt.plot(test_accs, label='Test accuracy')
+plt.plot(train_accs, label='Train accuracy')
+plt.legend()
