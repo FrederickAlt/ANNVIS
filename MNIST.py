@@ -20,10 +20,10 @@ matplotlib.use('Agg')
 # Hyperparameters
 input_size = 28 * 28  # images are 28x28 pixels
 hidden_size = 200
-hidden_depth = 2
+hidden_depth = 3
 num_classes = 10
-num_epochs = 200
-batch_size = 64
+num_epochs = 2000
+batch_size = 128
 learning_rate = 0.001
 
 # MNIST dataset
@@ -31,7 +31,7 @@ train_dataset = MNIST(root='data', train=True, transform=transforms.ToTensor(), 
 test_dataset = MNIST(root='data', train=False, transform=transforms.ToTensor())
 
 # Optional: Create DataLoader for training (with shuffling)
-train_loader = DataLoader(test_dataset, batch_size=64, shuffle=True)
+train_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=True)
 test_loader = DataLoader(dataset=test_dataset, batch_size=batch_size, shuffle=False)
 
 # get 3 samples from the dataset
@@ -79,7 +79,7 @@ def generate_plot(model,epoch,activations):
     output_train_reducer = lambda X: F.softmax(torch.stack((X[:, train_classes[0]], X[:, train_classes[1]], X[:, train_classes[2]]), dim=-1), dim=-1)
     output_test_reducer = lambda X: F.softmax(torch.stack((X[:, test_classes[0]], X[:, test_classes[1]], X[:, test_classes[2]]), dim=-1), dim=-1)
 
-    plt.figure(figsize=(10, 10),dpi=320)
+    plt.figure(figsize=(10, 10),dpi=100)
     if activations:
         plotNetworkActivations(projected_net_train,rgb=True,resolution=2000)
     else:
@@ -94,7 +94,7 @@ def generate_plot(model,epoch,activations):
     else:
         plt.savefig(f"results/train_out{epoch}.png")
     plt.close()
-    plt.figure(figsize=(10, 10),dpi=320)    
+    plt.figure(figsize=(10, 10),dpi=100)    
     if activations:
         plotNetworkActivations(projected_net_test,rgb=True, resolution=2000)
     else:
@@ -171,15 +171,19 @@ for epoch in range(num_epochs):
         test_losses.append(total_loss / len(test_loader))
         test_accs.append(100 * correct / total)
 
-create_gif('train_out', 'results')
-create_gif('test_out', 'results')
-create_gif('train_act', 'results')
-create_gif('test_act', 'results')
 plt.figure(figsize=(10, 5))
 plt.plot(train_losses, label='Train loss')
 plt.plot(test_losses, label='Test loss')
 plt.legend()
+plt.savefig('results/losses.png')
+plt.close()
 plt.figure(figsize=(10, 5))
 plt.plot(test_accs, label='Test accuracy')
 plt.plot(train_accs, label='Train accuracy')
 plt.legend()
+plt.savefig('results/accuracy.png')
+plt.close()
+create_gif('train_out', 'results')
+create_gif('test_out', 'results')
+create_gif('train_act', 'results')
+create_gif('test_act', 'results')
