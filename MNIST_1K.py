@@ -82,10 +82,10 @@ model = nn.Sequential(*layers).to(device)
 criterion = nn.CrossEntropyLoss()
 optimizer = optim.Adam(model.parameters(), lr=learning_rate,weight_decay=weight_decay)
 
-if os.path.exists('results'):
-    shutil.rmtree('results')
+if os.path.exists('results_fc'):
+    shutil.rmtree('results_fc')
 
-os.makedirs('results')
+os.makedirs('results_fc')
 
 def generate_plot(model,epoch,activations):
     train_linear_space = linear_space_from_samples(train_samples)
@@ -108,9 +108,9 @@ def generate_plot(model,epoch,activations):
     plt.legend()
     plt.title(f'Train samples - epoch={epoch}')
     if activations:
-        plt.savefig(f"results/train_act{epoch}.png")
+        plt.savefig(f"results_fc/train_act{epoch}.png")
     else:
-        plt.savefig(f"results/train_out{epoch}.png")
+        plt.savefig(f"results_fc/train_out{epoch}.png")
     plt.close()
     plt.figure(figsize=(10, 10),dpi=100)    
     if activations:
@@ -123,9 +123,9 @@ def generate_plot(model,epoch,activations):
     plt.legend()
     plt.title('Test samples')    
     if activations:
-        plt.savefig(f"results/test_act{epoch}.png")
+        plt.savefig(f"results_fc/test_act{epoch}.png")
     else:
-        plt.savefig(f"results/test_out{epoch}.png")
+        plt.savefig(f"results_fc/test_out{epoch}.png")
     plt.close()
 
 train_losses = []
@@ -192,15 +192,15 @@ plt.figure(figsize=(10, 5))
 plt.plot(train_losses, label='Train loss')
 plt.plot(test_losses, label='Test loss')
 plt.legend()
-plt.savefig('results/losses.png')
+plt.savefig('results_fc/losses.png')
 plt.close()
 plt.figure(figsize=(10, 5))
 plt.plot(test_accs, label='Test accuracy')
 plt.plot(train_accs, label='Train accuracy')
 plt.legend()
-plt.savefig('results/accuracy.png')
+plt.savefig('results_fc/accuracy.png')
 plt.close()
-create_gif('train_out', 'results')
-create_gif('test_out', 'results')
-create_gif('train_act', 'results')
-create_gif('test_act', 'results')
+create_gif('train_out', 'results_fc')
+create_gif('test_out', 'results_fc')
+create_gif('train_act', 'results_fc')
+create_gif('test_act', 'results_fc')
