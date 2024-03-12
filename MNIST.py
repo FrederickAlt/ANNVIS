@@ -22,7 +22,7 @@ input_size = 28 * 28  # images are 28x28 pixels
 hidden_size = 200
 hidden_depth = 3
 num_classes = 10
-num_epochs = 2
+num_epochs = 2000
 batch_size = 128
 learning_rate = 0.001
 
@@ -183,7 +183,7 @@ plt.plot(train_accs, label='Train accuracy')
 plt.legend()
 plt.savefig('results_fc/accuracy.png')
 plt.close()
-create_gif('train_out', 'results_fc')
-create_gif('test_out', 'results_fc')
-create_gif('train_act', 'results_fc')
-create_gif('test_act', 'results_fc')
+# create_gif('train_out', 'results_fc')
+# create_gif('test_out', 'results_fc')
+# create_gif('train_act', 'results_fc')
+# create_gif('test_act', 'results_fc')
