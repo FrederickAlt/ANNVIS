@@ -22,7 +22,7 @@ input_size = 28 * 28  # images are 28x28 pixels
 hidden_size = 200
 hidden_depth = 3
 num_classes = 10
-num_epochs = 2000
+num_epochs = 2
 batch_size = 128
 learning_rate = 0.001
 
