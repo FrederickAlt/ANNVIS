@@ -5,15 +5,18 @@ from ctypes import c_double, c_int32
 import numpy as np
 from matplotlib import pyplot as plt
 from torch import nn
-from net_plotter import plotNetwork
 from matplotlib import pyplot as plt
 
 net = nn.Sequential(
-        nn.Linear(2, 8),
+        nn.Linear(2, 80),
         nn.ReLU(),
-        nn.Linear(8, 12),
+        nn.Linear(80, 120),
         nn.ReLU(),
-        nn.Linear(12, 2),
+        nn.Linear(120, 120),
+        nn.ReLU(),
+        nn.Linear(120, 120),
+        nn.ReLU(),
+        nn.Linear(120, 2),
         nn.ReLU()
     )
 class substractWrapper(nn.Module):
@@ -32,17 +35,14 @@ class substractWrapper(nn.Module):
 
 net = substractWrapper(net)
 
-plotNetwork(net, x_min=0, x_max=1, y_min=0, y_max=1, coloredLines=False)
-plt.show()
-
 # Load the shared library (replace 'my_c_library' with your actual library name)
 my_library = ctypes.CDLL('./test.cpython-311-x86_64-linux-gnu.so')
 
 # Create a list of sample 3D NumPy arrays and their shapes
 arrays = [p.detach().contiguous().numpy().astype(np.float64) for p in net.parameters()]
 
-# Convert the shapes to a flat list
-shapes_c = [arr.reshape(arr.shape[0],-1).ctypes.shape_as(c_int32) for arr in arrays]
+# Convert the layer widths
+shapes_c = [next(net.children()).in_features] + [layer.out_features.astype(c_int32) for layer in net.children() if isinstance(layer, nn.Linear)]
 
 # Convert the array data to pointers
 buffer_list = [arr.ctypes.data_as(ctypes.POINTER(c_double)) for arr in arrays]
@@ -66,6 +66,6 @@ def generateLines():
 
 arr = generateLines()
 
-for line in arr:
-    plt.plot(line[:,0], line[:,1])
-plt.show()
+# for line in arr:
+#     plt.plot(line[:,0], line[:,1])
+# plt.show()

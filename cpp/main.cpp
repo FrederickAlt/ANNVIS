@@ -1,6 +1,5 @@
 #include <iostream>
 #include <deque>
-#include "include/basic_math.h"
 #include "include/geometry.h"
 #include "include/utils.h"
 #include <cmath>
@@ -15,6 +14,7 @@ Neural_Network nn;
 deque<Point> points;
 deque<Polygone> polygones;
 int total_steps = 0, cur_step = 0;
+torch::Device device = torch::kCPU;
 
 #if DEBUG==2
 void compare_to_neural_net(Polygone& p,int layer, int row=-1, bool preact=false){
@@ -131,6 +131,11 @@ bool evaluates_to_zero(const Line& l, int row, int layer){
 
 extern "C" int generate_polys(int32_t num_arrays, int32_t** shapes, double** buffers, double x_min, double x_max, double y_min, double y_max) {
     try{  
+    if (torch::cuda::is_available()) {
+        std::cout << "CUDA is available! Training on GPU." << std::endl;
+        device = torch::kCUDA;
+    }
+
     nn = Neural_Network(num_arrays, shapes, buffers);
     //clear all the data from the previous run
     points.clear();

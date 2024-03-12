@@ -49,9 +49,11 @@ if not WARNINGS:
 if PROGRESSBAR:
     macros.append(('PROGRESSBAR',1))
 
-# if MARGS:
-#     macros.append(('MARGS',1))
-# margs=nativ mtune=native 0fast/fastmath
+if MARGS:
+    flags.append('-march=native')
+    flags.append('-mtune=native')
+    flags.append('-Ofast')
+    flags.append('-ffast-math')
 
 # Define your C++ extension
 ext_modules = [

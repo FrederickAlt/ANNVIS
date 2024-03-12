@@ -1,24 +1,26 @@
 #pragma once
-
-#include "basic_math.h"
+#include <cublas_v2.h>
 struct Point;
 
 class Neural_Network
 {
-    std::unique_ptr<Matrix[]> matrices;
-    std::unique_ptr<Vector[]> biases;    
-    size_t num_layers;    
+    double** h_matrices;
+    double** h_biases;
+    float** d_matrices;
+    float** d_biases;
+    size_t num_layers;
+    int32_t* shapes;
+    cublasHandle_t handle;
 
-    double relu(double val) const;
-    Vector relu(Vector val) const;
-    Vector transition(int layer_in, Vector input) const;
 public:
-    Neural_Network(int32_t num_arrays, int32_t** shapes, double** buffers);
-    Neural_Network() : matrices(nullptr), biases(nullptr), num_layers(0) {};
-    Neural_Network& operator=(Neural_Network&& other) = default;
-    Neural_Network(Neural_Network&& other) = default;
+    Neural_Network(int32_t num_arrays, int32_t* shapes, double** buffers);
+    ~Neural_Network();
+    //delete everything, should not be used
+    Neural_Network(const Neural_Network&) = delete;
+    Neural_Network& operator=(const Neural_Network&) = delete;
+    Neural_Network(Neural_Network&&) = delete;
+    Neural_Network& operator=(Neural_Network&&) = delete;
 
-    Vector evaluate(Vector input) const;
-    Vector evaluate(Vector input, int out_layer, bool preact=false) const;
-    void evaluate(Point input, int out_layer, bool preact=false) const;
+    void evaluate(float* input, int nsamples, float* results) const;
+    void evaluate(float* input, int nsamples, float* results, int out_layer, bool preact=false) const;
 };

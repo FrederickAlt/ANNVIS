@@ -1,54 +1,67 @@
 #include "neural_network.h"
+#include <cuda_runtime.h>
 
-double Neural_Network::relu(double val) const
+Neural_Network::Neural_Network(int32_t num_arrays, int32_t *shapes, double **buffers)
 {
-    return val > 0 ? val : 0;
-}
+    // CUBLAS context    
+    cublasCreate_v2(&handle);
 
-Vector Neural_Network::relu(Vector val) const
-{
-    for(size_t i = 0; i < val.rows(); i++){
-        val[i] = relu(val[i]);
-    }
-    return val;
-}
-
-// transition from postactivation to preactivation of layer
-Vector Neural_Network::transition(int layer, Vector input) const
-{
-    return (matrices[layer] * input) + biases[layer];
-}
-
-
-Neural_Network::Neural_Network(int32_t num_arrays, int32_t **shapes, double **buffers) :
-    matrices(std::make_unique<Matrix[]>(num_arrays / 2)), biases(std::make_unique<Vector[]>(num_arrays / 2)), num_layers(0)
-{
-    #ifdef DEBUG
-    if(num_arrays % 2 != 0){
-        throw std::invalid_argument("num_arrays must be even");
-    }
-    #endif
-
-    for (int i = 0; i < num_arrays; i += 2)
+    h_matrices = new double*[num_arrays];
+    h_biases = new double*[num_arrays];
+    d_matrices = new float*[num_arrays];
+    d_biases = new float*[num_arrays];
+    this->shapes = shapes;
+    for(int i=0; i<num_arrays; i++)
     {
-        matrices[i / 2] = Matrix(shapes[i][0], shapes[i][1], buffers[i]);
-        biases[i / 2] = Vector(shapes[i + 1][0], buffers[i + 1]);
+        int base_idx = i*2;
+        //don't want to mess with cuda kernels for casting
+        float* float_matrix = new float[shapes[i]*shapes[i+1]];
+        float* float_bias = new float[shapes[i]];
+        h_matrices[i] = buffers[base_idx];
+        h_biases[i] = buffers[base_idx+1];
+        for(int j=0; j<shapes[i]*shapes[i+1]; j++)
+            float_matrix[j] = (float)h_matrices[i][j];
+        for(int j=0; j<shapes[i]; j++)
+            float_bias[j] = (float)h_biases[i][j];
+        cudaMalloc(&d_matrices[i], shapes[i]*shapes[i+1]);
+        cudaMalloc(&d_biases[i], shapes[i]);
+        cublasSetMatrix(shapes[i], shapes[i+1], sizeof(float), float_matrix, shapes[i], d_matrices[i], shapes[i]);
+        cublasSetVector(shapes[i], sizeof(float), float_bias, 1, d_biases[i], 1);
+
+        delete[] float_matrix;
+        delete[] float_bias;
     }
 }
 
-Vector Neural_Network::evaluate(Vector input) const
+Neural_Network::~Neural_Network()
 {
-    return transition(num_layers,evaluate(input, num_layers-1,true));
+    for(int i=0; i<num_layers; i++)
+    {
+        cudaFree(d_matrices[i]);
+        cudaFree(d_biases[i]);
+    }
+    delete[] h_matrices;
+    delete[] h_biases;
+    delete[] d_matrices;
+    delete[] d_biases;
+    cublasDestroy_v2(handle);
 }
 
-Vector Neural_Network::evaluate(Vector input, int out_layer,bool preact) const
+/// @brief 
+/// @param input matrix of size nsamples*2
+/// @param nsamples 
+/// @param results 
+void Neural_Network::evaluate(float *input, int nsamples, float *results) const
 {
-    for(int layer = 0; layer < out_layer; layer++){
-        input = transition(layer, input);
-        if(!preact)
-            input = relu(input);
-        else if(layer != out_layer-1)
-            input = relu(input);
-    }
-    return input;
+    int sample_dim = 2;
+    float alpha = 1.0f;
+    float beta = 0.0f;
+
+    float* current_input;
+    float* current_output;
+    cublasSetMatrix(nsamples, sample_dim, sizeof(float), input, nsamples, current_input, nsamples);
+    cudaMalloc(&current_output, nsamples*shapes[num_layers-2]);
+    
+
+    
 }
