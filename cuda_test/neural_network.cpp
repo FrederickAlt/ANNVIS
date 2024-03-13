@@ -29,8 +29,9 @@ Neural_Network::Neural_Network(int32_t num_layers, const int32_t *layer_widths, 
         //don't want to mess with cuda kernels for casting, cpu casting to float
         float* float_matrix = new float[layer_widths[rows]*layer_widths[cols]];
         float* float_bias = new float[layer_widths[rows]];
-        for(int j=0; j<rows*cols; j++)
+        for(int j=0; j<rows*cols; j++){
             float_matrix[j] = (float)h_matrices[l_idx][j];
+        }
         for(int j=0; j<rows; j++)
             float_bias[j] = (float)h_biases[l_idx][j];
         
@@ -97,6 +98,41 @@ void Neural_Network::evaluate(float *X, int nsamples, float *results) const
 
         // Y = A^T * X        
         cublasSgemm(handle, CUBLAS_OP_T, CUBLAS_OP_N, A_rows, X_cols, A_cols, &one, A_d, A_cols, X_d, X_rows, &zero, Y_d, Y_rows);
+        // copy Y,A,X to host and print them
+        float *Y = new float[Y_rows*Y_cols];
+        cudaMemcpy(Y, Y_d, Y_rows*Y_cols*sizeof(float), cudaMemcpyDeviceToHost);
+        std::cout << "Y: " << std::endl;
+        for(int i=0; i<Y_rows; i++)
+        {
+            for(int j=0; j<Y_cols; j++)
+                std::cout << Y[i*Y_cols+j] << " ";
+            std::cout << std::endl;
+        }
+
+        float *A = new float[A_rows*A_cols];
+        cudaMemcpy(A, A_d, A_rows*A_cols*sizeof(float), cudaMemcpyDeviceToHost);
+        std::cout << "A: " << std::endl;
+        for(int i=0; i<A_rows; i++)
+        {
+            for(int j=0; j<A_cols; j++)
+                std::cout << A[i*A_cols+j] << " ";
+            std::cout << std::endl;
+        }
+
+        float *X = new float[X_rows*X_cols];
+        cudaMemcpy(X, X_d, X_rows*X_cols*sizeof(float), cudaMemcpyDeviceToHost);
+        std::cout << "X: " << std::endl;
+        for(int i=0; i<X_rows; i++)
+        {
+            for(int j=0; j<X_cols; j++)
+                std::cout << X[i*X_cols+j] << " ";
+            std::cout << std::endl;
+        }
+        delete[] A;
+        delete[] X;
+        delete[] Y;
+
+        std::cout << std::endl;
         // Y = ReLU(Y + b)        
         addVectorToMatrixColumns(Y_d, b_d, Y_rows, Y_cols);
         
