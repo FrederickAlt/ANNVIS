@@ -9,11 +9,12 @@ class Neural_Network
     float** d_matrices;
     float** d_biases;
     size_t num_layers;
-    int32_t* shapes;
+    const int32_t* layer_widths;
     cublasHandle_t handle;
+    int32_t max_width;
 
 public:
-    Neural_Network(int32_t num_arrays, int32_t* shapes, double** buffers);
+    Neural_Network(int32_t num_arrays, const int32_t* layer_widths, const double** buffers);
     ~Neural_Network();
     //delete everything, should not be used
     Neural_Network(const Neural_Network&) = delete;
@@ -22,5 +23,5 @@ public:
     Neural_Network& operator=(Neural_Network&&) = delete;
 
     void evaluate(float* input, int nsamples, float* results) const;
-    void evaluate(float* input, int nsamples, float* results, int out_layer, bool preact=false) const;
+    //void evaluate(float* input, int nsamples, float* results, int out_layer, bool preact=false) const;
 };

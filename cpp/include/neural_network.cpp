@@ -1,35 +1,46 @@
 #include "neural_network.h"
 #include <cuda_runtime.h>
 
-Neural_Network::Neural_Network(int32_t num_arrays, int32_t *shapes, double **buffers)
+Neural_Network::Neural_Network(int32_t num_layers, const int32_t *layer_widths, const double **buffers)
 {
     // CUBLAS context    
     cublasCreate_v2(&handle);
 
-    h_matrices = new double*[num_arrays];
-    h_biases = new double*[num_arrays];
-    d_matrices = new float*[num_arrays];
-    d_biases = new float*[num_arrays];
-    this->shapes = shapes;
-    for(int i=0; i<num_arrays; i++)
+    h_matrices = new double*[num_layers];
+    h_biases = new double*[num_layers];
+    d_matrices = new float*[num_layers];
+    d_biases = new float*[num_layers];
+    this->layer_widths = layer_widths;
+    this->num_layers = num_layers;
+    this->max_width = 0;
+    for(int l_idx=0; l_idx<num_layers-1; l_idx++)
     {
-        int base_idx = i*2;
-        //don't want to mess with cuda kernels for casting
-        float* float_matrix = new float[shapes[i]*shapes[i+1]];
-        float* float_bias = new float[shapes[i]];
-        h_matrices[i] = buffers[base_idx];
-        h_biases[i] = buffers[base_idx+1];
-        for(int j=0; j<shapes[i]*shapes[i+1]; j++)
-            float_matrix[j] = (float)h_matrices[i][j];
-        for(int j=0; j<shapes[i]; j++)
-            float_bias[j] = (float)h_biases[i][j];
-        cudaMalloc(&d_matrices[i], shapes[i]*shapes[i+1]);
-        cudaMalloc(&d_biases[i], shapes[i]);
-        cublasSetMatrix(shapes[i], shapes[i+1], sizeof(float), float_matrix, shapes[i], d_matrices[i], shapes[i]);
-        cublasSetVector(shapes[i], sizeof(float), float_bias, 1, d_biases[i], 1);
+        int buffer_idx = l_idx*2; //each layer has a matrix and a bias        
+        int rows = layer_widths[l_idx + 1];
+        int cols = layer_widths[l_idx];                
+        memccpy(h_matrices[l_idx], buffers[buffer_idx], rows*cols, sizeof(double));
+        memccpy(h_biases[l_idx], buffers[buffer_idx+1], rows, sizeof(double));
+
+        //don't want to mess with cuda kernels for casting, cpu casting to float
+        float* float_matrix = new float[layer_widths[rows]*layer_widths[cols]];
+        float* float_bias = new float[layer_widths[rows]];
+        for(int j=0; j<rows*cols; j++)
+            float_matrix[j] = (float)h_matrices[l_idx][j];
+        for(int j=0; j<rows; j++)
+            float_bias[j] = (float)h_biases[l_idx][j];
+        
+        //copying to device
+        //             (rows, cols, elemSize,          *A,       lda,    *B               ldb);
+        // rows, cols is only for convenience and only used for copying.
+        cublasSetMatrix(rows, cols, sizeof(float), float_matrix, rows, d_matrices[l_idx], rows);
+        cublasSetVector(rows, sizeof(float), float_bias, 1, d_biases[l_idx], 1);
 
         delete[] float_matrix;
         delete[] float_bias;
+
+        // for memory management later on
+        if(layer_widths[l_idx] > max_width)
+            max_width = layer_widths[l_idx];
     }
 }
 
@@ -48,20 +59,49 @@ Neural_Network::~Neural_Network()
 }
 
 /// @brief 
-/// @param input matrix of size nsamples*2
+/// @param X matrix of size nsamples*2
 /// @param nsamples 
 /// @param results 
-void Neural_Network::evaluate(float *input, int nsamples, float *results) const
+void Neural_Network::evaluate(float *X, int nsamples, float *results) const
 {
-    int sample_dim = 2;
-    float alpha = 1.0f;
-    float beta = 0.0f;
+    // This is on the device 2 * nsamples matrix
+    int X_rows = layer_widths[0];
+    int X_cols = nsamples;
+    float one = 1.0f;
+    float zero = 0.0f;
 
-    float* current_input;
-    float* current_output;
-    cublasSetMatrix(nsamples, sample_dim, sizeof(float), input, nsamples, current_input, nsamples);
-    cudaMalloc(&current_output, nsamples*shapes[num_layers-2]);
-    
+    // We need to matrices. One input one output. The maximum elem they will hold is max_width*nsamples
+    // If that overlflows memory we can use batching
+    float *X_d,*Y_d;
+    cudaMalloc((void**)&X_d, nsamples*this->max_width*sizeof(float));
+    cudaMalloc((void**)&Y_d, nsamples*this->max_width*sizeof(float));
+    cudaMemcpy(X_d, X, X_cols*X_rows*sizeof(float), cudaMemcpyHostToDevice);
 
-    
+    for(int l_idx=0; l_idx<num_layers-1; l_idx++)
+    {
+        // our resulting matrix dimensions
+        int Y_rows = layer_widths[l_idx+1];
+        int Y_cols = X_cols;
+        // our weight matrix dimensions. A is transposed on the device (!)
+        int A_cols = layer_widths[l_idx+1];
+        int A_rows = layer_widths[l_idx];        
+        float *A_d = d_matrices[l_idx];
+        // the bias vector
+        float *b_d = d_biases[l_idx];
+
+        // Y = A^T * X        
+        cublasSgemm(handle, CUBLAS_OP_T, CUBLAS_OP_N, A_rows, X_cols, A_cols, &one, A_d, A_cols, X_d, X_rows, &zero, Y_d, Y_rows);
+        // X = Y + b
+        cublasSgeam(handle, CUBLAS_OP_N, CUBLAS_OP_N, Y_rows, Y_cols, &one, Y_d, Y_rows, &one, b_d, 0, X_d, Y_rows);
+
+        //set new dimensions
+        X_rows = layer_widths[l_idx+1];
+    }
+
+    //copying back to host
+    cudaMemcpy(results, X_d, X_rows*X_cols*sizeof(float), cudaMemcpyDeviceToHost);
+    cudaFree(X_d);
+    cudaFree(Y_d);
+
+    return;
 }
