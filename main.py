@@ -1,10 +1,10 @@
 import torch
-import cupy as cp
 import numpy as np
-from numba import cuda
+from numba import cuda, float32
 
 
 DEBUG = 1
+MAX_POLY_CORNERS = 64
 
 
 def dbg_print(msg):
@@ -13,13 +13,28 @@ def dbg_print(msg):
 
 # single block 
 @cuda.autojit
-def cut_polygones(points_gpu, poly_idxs, edge_layer_correspondence, values_gpu, idxs_to_remove):
+def cut_polygones(points_gpu, poly_idxs, values_gpu, lines_gpu):
     tx = cuda.threadIdx.x
-    ty = cuda.threadIdx.y
-    bx = cuda.blockIdx.x
-    by = cuda.blockIdx.y
     bw = cuda.blockDim.x
-    bh = cuda.blockDim.y
+    bx = cuda.blockIdx.x  
+
+    poly_idx = bx * bw + tx
+
+    cur_poly = cuda.shared.array(shape=(bw,MAX_POLY_CORNERS, 2), dtype=float32)
+    
+    
+    #load poly's into shared memory
+    for i in range(MAX_POLY_CORNERS):
+        if(tx < poly_idxs[]):
+            cur_poly[tx][i] = points_gpu[poly_idxs[tx]]
+        cuda.syncthreads()
+    
+
+
+
+    #save poly's in shared_memory
+    #write to "swap" if needed
+    
     pass
     
 
@@ -33,13 +48,18 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
     net.to(device)
     torch.set_grad_enabled(False) # not needed
 
-
+    
     # gpu data structures
-    edge_layer_correspondence = cp.array([0,0,0,0], dtype=cp.int32) #encode to which layer the edge belongs that is begining at the point with the same index to the next point.
-    poly_idxs = cp.array([0,1,2,3], dtype=cp.int32) #the global poly_idx array. It will contain the points of the polygone in circular order
-    points_gpu = cp.array([[x_min,y_min], [x_min,y_max], [x_max,y_min], [x_max,y_max]], dtype=cp.float32) #global array of all points
+    #TODO: edge_layer_correspondence = np.array([0,0,0,0], dtype=cp.int32) #encode to which layer the edge belongs that is begining at the point with the same index to the next point.
+    points_gpu = cuda.to_device(np.array([[x_min,y_min], [x_min,y_max], [x_max,y_min], [x_max,y_max]], dtype=np.float32)) #global array of all points
+    poly_idxs = np.empty([1, MAX_POLY_CORNERS + 1], dtype=np.int32) #the global poly_idx array. It will contain the points of the polygone in circular order
+                                                                    #contains: poly_idxs[i] = (len
+    poly_idxs[0] = [4, 0, 1, 2, 3]    # the initial polygone
     values_gpu = None #the evaluation of the points_gpu, updated at each layer
-    idxs_to_remove = None #this will be the same size as points_gpu
+    lines_gpu = None #the lines of the affine layers, updated at each layer
+
+    #Ending indices
+    poly_idxs_end = poly_idxs.shape[0]
     
 
     # helper variables
@@ -56,14 +76,15 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
         dbg_print("evaluating points")
         input_tensor = torch.from_dlpack(points_gpu.toDlpack())
         values_gpu = net.partial_forwad(input_tensor, h)
-        values_gpu = cp.from_dlpack(values_gpu)
+        values_gpu = cuda.as_cuda_array(values_gpu)
+        #TODO: lines_gpu
 
         # here we can do some filtering of neurons based on weither they are all dead or all alive
         #TODO
     
         dbg_print("constructing lines")
 
-        cut_polygones(points_gpu, poly_idxs, edge_layer_correspondence, values_gpu, idxs_to_remove)
+        cut_polygones(points_gpu, poly_idxs, values_gpu, lines_gpu, poly_idxs_end)
 
 
     #     for(int row=0; row < shapes[(h-1)*2][0]; row++) {
