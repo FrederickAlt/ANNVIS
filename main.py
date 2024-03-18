@@ -7,11 +7,25 @@ DEBUG = 1
 MAX_POLY_CORNERS = 32
 BATCH_SIZE = 32
 BLOCKSIZE = 128
+EPSILON = 1e-4
 
 
 def dbg_print(msg):
     if DEBUG:
         print(msg)
+
+
+@cuda.jit(device=True)
+def evaluates_to_zero(poly, poly_len, values):
+    min = poly[0]
+    max = poly[0]
+    for i in range(1,poly_len):
+        if values[poly[i]] < min:
+            min = values[poly[i]]
+        if values[poly[i]] > max:
+            max = values[poly[i]]
+
+    return min < -EPSILON and max > EPSILON
 
 # strategy:
 # every thread gets a polygone
@@ -27,22 +41,20 @@ def dbg_print(msg):
 #
 # batchsize = how many lines to compute at once
 @cuda.autojit
-def cut_polygones(points, poly_idxs, values_gpu, poly_idxs_end, batchsize):
+def cut_polygones(points, poly_idxs, values, poly_idxs_end, batchsize):
     tx = cuda.threadIdx.x
     bw = cuda.blockDim.x
     bx = cuda.blockIdx.x
         
     poly_idx = bx * bw + tx
     line_idx = 0
-
-    line_buffer = cuda.shared.array(shape=(bw, batchsize, 2, 2), dtype=float32)
-    cur_poly = cuda.shared.array(shape=(bw,MAX_POLY_CORNERS, 2), dtype=float32)
+        
+    poly_len = poly_idxs[poly_idx][0]
     
     
     #load poly's into shared memory
     for i in range(MAX_POLY_CORNERS):
-        pass
-    
+        pass        
 
     #save poly's in shared_memory
     #write to "swap" if needed
