@@ -101,10 +101,10 @@ __device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* p
 }
 
 // perform the cuts per batch of neurons and polygone. Saves the results in a new array. Sets unused points to INFINITY.
-__global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *new_poly_offsets, int *points_offsets, half* values, short layer_width, int batchsize, int poly_count, bool evaluates_to_zero){
+__global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *new_poly_offsets, int *points_offsets, half* values, short layer_width, int batchsize, int poly_count, bool evaluates_to_zero, int intersected_poly_offset){
     // TODO: shared memory allocation based on the amount of intersecting lines as setup kernel. -> Much more free shared mem
 
-    int glob_idx = threadIdx.x + blockIdx.x * blockDim.x; // gloabl threadid
+    int glob_idx = intersected_poly_offset + threadIdx.x + blockIdx.x * blockDim.x; // gloabl threadid
     if(glob_idx >= poly_count) return; // check if we are in the bounds of the batch
     int new_poly_end_offset = new_poly_offsets[glob_idx]; // offset for the insertion of new polygones
     __shared__ line shared_line_buffer[BLOCKSIZE*BATCHSIZE]; 
