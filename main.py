@@ -60,8 +60,7 @@ def _balance_blocks(poly_idxs, intersection_counts, result):
         r_idx.append(r_idx[-1]+total)
         a=b
 
-    return r_idx
-        
+    return r_idx        
     
 
 def generate_polys(net, x_min, x_max, y_min, y_max):
@@ -113,17 +112,16 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             dbg_print("calculating new poly offsets")
             poly_upper_bounds = cp.empty_like(poly_idxs, dtype=cp.int16) 
             poly_upper_bound_kernel(intersection_counts,poly_upper_bounds) # The worst case scenario as upper bound
-            new_poly_offsets = cp.cumsum(poly_upper_bounds) 
+            new_poly_offsets = cp.cumsum(poly_upper_bounds) # TODO append 0 to the start of the array
 
             dbg_print("calculating new points offsets")
             points_upper_bounds = poly_upper_bounds * 4 # each time a new poly is created, 4 points can be added
-            new_points_counts = poly_idxs & 0b11111 + points_upper_bounds # add the new points to the old ones
+            new_points_counts = poly_idxs & 0b11111 + points_upper_bounds # add the new points to the old ones since we copy them over
             point_offsets = cp.cumsum(new_points_counts)
 
-            dbg_print("allocating new space")
-            points = 
+            dbg_print("allocating new space")            
             max_new_poly_count = new_poly_offsets[-1]            
-            new_poly_idxs = cp.empty(len(poly_idxs) + max_new_poly_count, dtype=cp.int32) #expand by the worst case scenario
+            new_poly_idxs = cp.full(len(poly_idxs) + max_new_poly_count, 0xFFFFFFFF, dtype=cp.int32) #expand by the worst case scenario
 
             dbg_print("balancing blocks")
             bin_edge_offsets = _balance_blocks(poly_idxs, intersection_counts, new_poly_idxs)
@@ -132,9 +130,11 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
 
             dbg_print("cutting polygone")
             layer_width = values.shape[1]
-            cutting_kernel((ceil(len(poly_idxs)/CUTTER_BLOCKSIZE))(CUTTER_BLOCKSIZE)(points, new_poly_idxs, new_poly_offsets, point_offsets, values, layer_width, batchsize, len(poly_idxs), intersected_poly_offset)) #cut the polygons
+            poly_count = len(poly_idxs)
+            cutting_kernel((ceil(len(poly_idxs)/CUTTER_BLOCKSIZE))(CUTTER_BLOCKSIZE)(points, new_poly_idxs, new_poly_offsets, point_offsets, values, layer_width, batchsize, poly_count, intersected_poly_offset)) #cut the polygons
 
             dbg_print("removing empty poly's")
+            poly_idxs = poly_idxs[poly_count:] # remove the old poly's
             poly_idxs = new_poly_idxs[new_poly_idxs != 0xFFFFFFFF] # remove the empty poly's
             del new_poly_idxs
 

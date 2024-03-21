@@ -11,6 +11,7 @@
 #include <assert.h>
 #endif
 
+// TODO: reuse the old point memory with one of the new polygons. This is always possible
 __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_idx old_poly_ref, h_point a, h_point b, u_int8_t before_a, u_int8_t before_b ,int &new_poly_end_offset, int &new_points_end_offset,bool a_is_corner, bool b_is_corner){
     #if DEBUG
     assert (old_poly_ref.get_len() > 254);
@@ -100,6 +101,16 @@ __device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* p
     }
 }
 
+// recover from out of memory for points. Usually should never happen so this can be expensive
+__device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, int insert_points_offset){
+    int new_idx = 0;
+    for (int i = 0; i < insert_points_offset; i++){
+        if (points[i].is_valid()){
+            points[new_idx++] = points[i];
+        }
+    }
+}
+
 // perform the cuts per batch of neurons and polygone. Saves the results in a new array. Sets unused points to INFINITY.
 __global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *new_poly_offsets, int *points_offsets, half* values, short layer_width, int batchsize, int poly_count, bool evaluates_to_zero, int intersected_poly_offset){
     // TODO: shared memory allocation based on the amount of intersecting lines as setup kernel. -> Much more free shared mem
@@ -121,14 +132,17 @@ __global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *n
     // fill the line buffer with the intersecting lines for the polygone
     for(short l_idx = 0; l_idx < layer_width; l_idx++){
         if(evaluates_to_zero){
-            line_buffer[l_idx] = line_from_values(cur_poly_ref, values, points, l_idx);
-            cut_count++;
+            line_buffer[l_idx] = line_from_values(cur_poly_ref, values, points, l_idx);            
         }
     }
 
     // perform the cuts
     for(short cut_idx = 0; cut_idx < cut_count; cut_idx++){
         cut_poly(cur_poly_ref, line_buffer[cut_idx], points, poly_idxs, layer_width, new_poly_end_offset, insert_points_offset);
+        if(__any_sync(__activemask(), points_offsets[glob_idx+1] - insert_points_offset < cur_poly_ref.get_len() + 2)) //check if any thread in the warp is running out of memory. This should rarely happen
+            densify_points(poly_idxs, points, insert_points_offset);            
+        
+            
     }
 
     cur_poly_offset++;// proceed to the next polygon

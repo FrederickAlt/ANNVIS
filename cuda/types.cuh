@@ -41,9 +41,16 @@ struct point{
 };
 
 // for saving
-struct h_point{    
-    half x;
-    half y;
+union h_point{
+    struct{
+        half x;
+        half y;
+    };
+    u_int32_t valid;
+
+    __device__ bool is_valid(){
+        return valid != 0xFFFFFFFF;
+    }
 };
 
 struct line{
@@ -55,12 +62,12 @@ struct line{
         p.x = __half2float(b.x) + __half2float(v.x) * other;
         p.y = __half2float(b.y) + __half2float(v.y) * other;
         return p;
-    }
+    };
 };
 
 // supports 134 million polygones with at most 34 corners. Otherwise expand to 64 bit in future
 struct poly_idx{
-    private:  
+    private:
     uint start : 27;
     uint len :5;    
     public:
