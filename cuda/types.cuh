@@ -51,6 +51,10 @@ union h_point{
     __device__ bool is_valid(){
         return valid != 0xFFFFFFFF;
     }
+
+    __device__ inline void invalidate(){
+        valid = 0xFFFFFFFF;
+    }
 };
 
 struct line{

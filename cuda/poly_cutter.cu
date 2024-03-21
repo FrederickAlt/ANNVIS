@@ -11,22 +11,59 @@
 #include <assert.h>
 #endif
 
-// TODO: reuse the old point memory with one of the new polygons. This is always possible
+
 __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_idx old_poly_ref, h_point a, h_point b, u_int8_t before_a, u_int8_t before_b ,int &new_poly_end_offset, int &new_points_end_offset,bool a_is_corner, bool b_is_corner){
     #if DEBUG
     assert (old_poly_ref.get_len() > 254);
     #endif
     // create one new polygones
+    
     poly_idx &poly_idx_a = poly_idxs[new_poly_end_offset++];    
     poly_idx &poly_idx_b = old_poly_ref;
     
+    
+    //expand the available point memory space around the old polygon
+    u_int32_t poly_b_start = poly_idx_b.get_start();
+    while(!points[--poly_b_start].is_valid());
+    poly_b_start++;
+
+    u_int32_t poly_b_end = old_poly_ref.get_start() + old_poly_ref.get_len();
+    while(!points[poly_b_end].is_valid()){poly_b_end++;}
+
+
+    // calculate the length of the new polygons
+    u_int8_t len_a = (before_b - before_a) ? (before_b - before_a) + 2 : (old_poly_ref.get_len() + (before_b - before_a)) + 2;
+    u_int8_t len_b = old_poly_ref.get_len() - len_a + 2;
+    len_a -= b_is_corner; // if b is a corner we don't need to add it
+    len_b -= a_is_corner;
+
+    
+    // make sure that the new polygon will fit in the old points memory    
+    if (len_a + b_is_corner == 3){ // if the new poly is a triangle this means that the other poly_idx_b has more points than may be available in the old points memory
+        u_int32_t available_points = poly_b_end - poly_b_start;
+        if(available_points < len_b){ // the new polygon wont fit so we swap a and b
+            h_point temp = a;
+            a = b;
+            b = temp;
+
+            u_int8_t temp_idx = before_a;
+            before_a = before_b;
+            before_b = temp_idx;
+
+            bool temp_is_corner = a_is_corner;
+            a_is_corner = b_is_corner;
+            b_is_corner = temp_is_corner;
+
+            len_a = len_b;
+            len_b = old_poly_ref.get_len() - len_a + 2;
+        }
+    }
+
+
     // initialize polygon a
     poly_idx_a.set_start(new_points_end_offset);
-    points[new_points_end_offset++] = a;
-    u_int8_t len = (before_b - before_a) ? (before_b - before_a) + 2 : (old_poly_ref.get_len() + (before_b - before_a)) + 2;
-    len -= b_is_corner; // if b is a corner we don't need to add it
-    poly_idx_a.set_len(len);
-    // loop over circular array
+    points[new_points_end_offset++] = a;        
+    poly_idx_a.set_len(len_a);
     for(u_int8_t i = before_a + 1; ; i = (i+1)%old_poly_ref.get_len()){
         // copy the underlying points to the end
         points[new_points_end_offset++] = points[old_poly_ref.get_start() + i];
@@ -38,15 +75,14 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
     if(!b_is_corner) // if b is not a corner add it
         points[new_points_end_offset++] = b;
 
+    
     // initialize polygon b
-    int new_start = new_points_end_offset;
-    points[new_points_end_offset++] = b;
-    len = old_poly_ref.get_len() - len + 2;    
-    len -= a_is_corner; // if a is a corner we don't need to add it
-    // loop over circular array
+    int temp_start = new_points_end_offset;
+    points[new_points_end_offset++] = b;    
+    u_int32_t old_poly_start = old_poly_ref.get_start();
     for(u_int8_t i = before_b + 1; ; i = (i+1)%old_poly_ref.get_len()){
         // copy the underlying points to the end
-        points[new_points_end_offset++] = points[old_poly_ref.get_start() + i];        
+        points[old_poly_start++] = points[old_poly_ref.get_start() + i];        
         
         // stop if we reached a
         if (i == before_a)
@@ -54,9 +90,25 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
     }
     if(!a_is_corner) // if a is not a corner add it
         points[new_points_end_offset++] = a;
-    //overwrite old properties
-    poly_idx_b.set_start(new_start);
-    poly_idx_b.set_len(len);
+
+    
+    //copy polygon b in the old location
+    for(u_int8_t i = 0; i < len_b; i++){
+        points[poly_b_start + i] = points[temp_start + i];
+    }
+
+
+    //invalidate old points
+    u_int32_t remaining_points_start = poly_b_start + len_b;
+    u_int32_t old_poly_end = old_poly_ref.get_start() + old_poly_ref.get_len();
+    for(u_int8_t i = 0; remaining_points_start + i < old_poly_end; i++){        
+        points[remaining_points_start + i].invalidate();
+    }
+
+
+    //overwrite old reference
+    poly_idx_b.set_start(poly_b_start);
+    poly_idx_b.set_len(len_b);
 }
 
 
@@ -101,19 +153,33 @@ __device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* p
     }
 }
 
+
 // recover from out of memory for points. Usually should never happen so this can be expensive
 __device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, int insert_points_offset){
     int new_idx = 0;
+    int32_t moved_block_start = -1, moved_block_end = -1;
     for (int i = 0; i < insert_points_offset; i++){
         if (points[i].is_valid()){
+            if(moved_block_start == -1) // if we are not in a block of moved points
+                moved_block_start = i;            
             points[new_idx++] = points[i];
+        }
+        else{
+            if(moved_block_start != -1) // if we are in a block of moved points
+                moved_block_end = i;
+            u_int32_t moved_distance = moved_block_end - new_idx;
+            // fixup the polygon references
+            for(int j = 0; j < poly_idxs->get_len(); j++){
+                if(poly_idxs[j].get_start() >= moved_block_start && poly_idxs[j].get_start() < moved_block_end)
+                    poly_idxs[j].set_start(poly_idxs[j].get_start() - moved_distance);
+            }
         }
     }
 }
 
+
 // perform the cuts per batch of neurons and polygone. Saves the results in a new array. Sets unused points to INFINITY.
 __global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *new_poly_offsets, int *points_offsets, half* values, short layer_width, int batchsize, int poly_count, bool evaluates_to_zero, int intersected_poly_offset){
-    // TODO: shared memory allocation based on the amount of intersecting lines as setup kernel. -> Much more free shared mem
 
     int glob_idx = intersected_poly_offset + threadIdx.x + blockIdx.x * blockDim.x; // gloabl threadid
     if(glob_idx >= poly_count) return; // check if we are in the bounds of the batch
@@ -139,7 +205,7 @@ __global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *n
     // perform the cuts
     for(short cut_idx = 0; cut_idx < cut_count; cut_idx++){
         cut_poly(cur_poly_ref, line_buffer[cut_idx], points, poly_idxs, layer_width, new_poly_end_offset, insert_points_offset);
-        if(__any_sync(__activemask(), points_offsets[glob_idx+1] - insert_points_offset < cur_poly_ref.get_len() + 2)) //check if any thread in the warp is running out of memory. This should rarely happen
+        if(__any_sync(__activemask(), points_offsets[glob_idx+1] - insert_points_offset < cur_poly_ref.get_len() + 4)) //check if any thread in the warp could be running out of memory. This should rarely happen
             densify_points(poly_idxs, points, insert_points_offset);            
         
             
@@ -148,6 +214,3 @@ __global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *n
     cur_poly_offset++;// proceed to the next polygon
     }while(cur_poly_offset < new_poly_end_offset); // is there any next polygone?
 };
-
-//TODO copy all non cut poly's a priori to know that until index x we can dump all poly's afterwards for coalescent mem
-//     also copy all their points to the new array

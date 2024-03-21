@@ -9,6 +9,7 @@ COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 256
 SHARED_MEMORY = 64 * 1024
 CUTTING_LINES_BINS = 4
+POINTS_SPARE_MEMORY = 2 #multiples of worst case memory usage for points thats allocated for spare. Results in less copying
 
 #TODO use streams and move initialization to early points
 
@@ -47,23 +48,30 @@ def _set_polygone(start,len):
     return (start << 5) | len
 
 # bins poly_idx such that the intersection counts are balanced. Returns the bin_edge_idx's. Expects result to be at least the size of poly_idxs
-def _balance_blocks(poly_idxs, intersection_counts, result):
+def _balance_blocks(poly_idxs, intersection_counts):
+    result = cp.empty(len(poly_idxs), dtype=cp.int32)
+    new_intersection_counts = cp.empty(len(intersection_counts), dtype=cp.int32)
     bin_edges = cp.linspace(0, BATCH_SIZE, CUTTING_LINES_BINS + 1, dtype=cp.int32)
     r_idx= cp.empty(CUTTING_LINES_BINS + 1, dtype=cp.int32)
     a=-1 #dirty way to have the first bin beeing 0
 
     for i in range(CUTTING_LINES_BINS + 1):
         b = bin_edges[i]        
-        mask = (intersection_counts > a) & (intersection_counts <= b) # exclude 0, we don't need to process them
+        mask = (intersection_counts > a) & (intersection_counts <= b)
         total = cp.sum(mask)
         result[r_idx[-1]:r_idx[-1]+total] = poly_idxs[mask] # copy the next bin
+        new_intersection_counts[r_idx[-1]:r_idx[-1]+total] = intersection_counts[mask] # apply the same to the intersection counts
         r_idx.append(r_idx[-1]+total)
         a=b
 
-    return r_idx        
+    poly_idxs[...] = result
+    intersection_counts[...] = new_intersection_counts
+    return r_idx
     
 
 def generate_polys(net, x_min, x_max, y_min, y_max):
+    torch.set_grad_enabled(False) # not needed
+
 
     # try to use cuda
     device = "cpu"
@@ -71,7 +79,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
         print("CUDA is available! Training on GPU.")
         device = "cuda"
     net.to(device).half()
-    torch.set_grad_enabled(False) # not needed
+    
 
     # gpu array's
     points = cp.array(((x_min,y_min), (x_min,y_max), (x_max,y_max), (x_max,y_min)), dtype=cp.float16)
@@ -92,6 +100,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             values = net.partial_forwad(input_tensor, h)
             values = cp.from_dlpack(values.toDlpack())
 
+
             dbg_print("calculating intersections")
             intersection_counts = cp.zeros(len(poly_idxs) + 1, dtype=cp.int16)
             intersect_counter_kernel((ceil(len(poly_idxs)/COUNTER_BLOCKSIZE))(COUNTER_BLOCKSIZE)(poly_idxs, values, intersection_counts[1:], layer_width, len(poly_idxs)))
@@ -108,35 +117,61 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             if DEBUG:
                 total_intersections = cp.sum(intersection_counts)
                 dbg_print(f"total intersections: {total_intersections}")
+
+
+            dbg_print("balancing blocks")
+            bin_edge_offsets = _balance_blocks(poly_idxs, intersection_counts) # reorganize blocks such that threads with similar workloads are grouped together
+            first_processed_poly_idx = bin_edge_offsets[0] # these are not cut, we skip them
+            bin_edge_offsets = bin_edge_offsets[1:] # remove the first element from our bins, it marks the non-cut poly's end
+            intersection_counts = intersection_counts[first_processed_poly_idx:] # remove the non-cut poly's
             
+
             dbg_print("calculating new poly offsets")
-            poly_upper_bounds = cp.empty_like(poly_idxs, dtype=cp.int16) 
-            poly_upper_bound_kernel(intersection_counts,poly_upper_bounds) # The worst case scenario as upper bound
-            new_poly_offsets = cp.cumsum(poly_upper_bounds) # TODO append 0 to the start of the array
+            poly_upper_bounds = cp.empty(len(intersection_counts) + 1, dtype=cp.int16) 
+            poly_upper_bound_kernel(intersection_counts,poly_upper_bounds[1:]) # The worst case scenario as upper bound
+            poly_upper_bounds[0] = 0
+            new_poly_offsets = cp.cumsum(poly_upper_bounds) # calculate the offset where new poly's are insterted by each thread
+
 
             dbg_print("calculating new points offsets")
             points_upper_bounds = poly_upper_bounds * 4 # each time a new poly is created, 4 points can be added
-            new_points_counts = poly_idxs & 0b11111 + points_upper_bounds # add the new points to the old ones since we copy them over
-            point_offsets = cp.cumsum(new_points_counts)
+            points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory
+            points_upper_bounds += poly_idxs & 0b11111 # add the new points to the old ones since we copy them over
+            point_offsets = cp.cumsum(points_upper_bounds) # calculate the offset where new points are inserted by each thread
+
 
             dbg_print("allocating new space")            
-            max_new_poly_count = new_poly_offsets[-1]            
-            new_poly_idxs = cp.full(len(poly_idxs) + max_new_poly_count, 0xFFFFFFFF, dtype=cp.int32) #expand by the worst case scenario
+            new_poly_count = new_poly_offsets[-1] # upper bound to total new polys
+            new_poly_idxs = cp.full(len(poly_idxs) + new_poly_count, 0xFFFFFFFF, dtype=cp.int32) #expand size by the upper bound
+            new_points_count = point_offsets[-1] # upper bound to total new points
+            new_points = cp.full(len(points) + new_points_count, 0xFFFFFFFF, dtype=cp.float16) #expand size by the worst case scenario
 
-            dbg_print("balancing blocks")
-            bin_edge_offsets = _balance_blocks(poly_idxs, intersection_counts, new_poly_idxs)
-            intersected_poly_offset = bin_edge_offsets[0]
-            bin_edge_offsets = bin_edge_offsets[1:] # remove the first element, it marks the non-cut poly's end
 
             dbg_print("cutting polygone")
             layer_width = values.shape[1]
             poly_count = len(poly_idxs)
-            cutting_kernel((ceil(len(poly_idxs)/CUTTER_BLOCKSIZE))(CUTTER_BLOCKSIZE)(points, new_poly_idxs, new_poly_offsets, point_offsets, values, layer_width, batchsize, poly_count, intersected_poly_offset)) #cut the polygons
+            point_count = len(points)
+            cutting_kernel.max_dynamic_shared_size_bytes = SHARED_MEMORY
+            for i in range(len(bin_edge_offsets) - 1):               
+                bin_start = bin_edge_offsets[i]
+                bin_end = bin_edge_offsets[i+1] 
+                bin_intersections = intersection_counts[bin_start : bin_end].sum()
+                blocksize = min(SHARED_MEMORY // bin_intersections, CUTTER_BLOCKSIZE)
+                binsize = bin_edge_offsets[i+1] - bin_edge_offsets[i] # TODO: it seems like new_poly_offsets currently have the 0-cut poly's removed but the kernel acts like they are still there
+                cutting_kernel((ceil(binsize/blocksize))(blocksize)(new_points, new_poly_idxs, new_poly_offsets, point_offsets, values, layer_width, batchsize, poly_count, bin_start)) #cut the polygons
+
 
             dbg_print("removing empty poly's")
             poly_idxs = poly_idxs[poly_count:] # remove the old poly's
             poly_idxs = new_poly_idxs[new_poly_idxs != 0xFFFFFFFF] # remove the empty poly's
             del new_poly_idxs
+
+
+            dbg_print("removing empty points")
+            points = points[point_count:] # remove the old points
+            points = new_points[new_points != 0xFFFFFFFF] # remove the empty points
+            del new_points
+
 
     torch.set_grad_enabled(True)
 

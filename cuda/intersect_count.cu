@@ -7,7 +7,6 @@ __global__ void calc_poly_intersection_count(poly_idx* poly_idxs, half* values, 
     if (glob_idx >= poly_count) return;
     poly_idx &poly_ref = poly_idxs[glob_idx];
     short &intersection_count = intersection_counts[glob_idx];
-    intersection_count = 0;
     
     for(short i = 0; i < layer_width; i++){        
         if (evaluates_to_zero(poly_ref, values, i,layer_width)){
