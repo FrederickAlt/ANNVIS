@@ -1,12 +1,14 @@
 import torch
 import cupy as cp
+import subprocess
+import os
 from math import ceil
 
 BATCH_SIZE = 8
 DEBUG = True
 COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 256
-SHARED_MEMORY = 64 * 1024
+SHARED_MEMORY = 32 * 1024
 CUTTING_LINES_BINS = 4
 POINTS_SPARE_MEMORY = 2 #multiples of worst case memory usage for points thats allocated for spare. Results in less copying
 
@@ -20,18 +22,14 @@ def dbg_print(*args, **kwargs):
 
 # compile cuda code
 #poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *new_poly_offsets, int *points_offsets, half* values, short layer_width, int batchsize, int poly_count, int intersected_poly_offset)
-with open("cuda/poly_cutter.cu", "r") as f:
-    poly_cutter_src = f.read()
-cutting_kernel = cp.RawKernel(poly_cutter_src, "cut_polygones")
+cutting_kernel = cp.RawModule(path="poly_cutter.cubin")
+cutting_kernel=cutting_kernel.get_function("poly_cutting_kernel")
 #calc_poly_intersection_count(poly_idx* poly_idxs, half* values, short* intersection_counts, short layer_width, int poly_count)
-with open("cuda/intersect_count.cu", "r") as f:
-    intersect_counter_src = f.read()
-intersect_counter_kernel = cp.RawKernel(intersect_counter_src, "count_intersections")
-
-
+intersect_counter_kernel = cp.RawModule(path="intersect_count.cubin")
+intersect_counter_kernel=intersect_counter_kernel.get_function("calc_poly_intersection_count")
 #simple kernel to upper bound the generated polygones per thread
 poly_upper_bound_kernel = cp.ElementwiseKernel('int16 N', 'int16 R',
-    "R = (N**2 + N + 2)/2",
+    "R = (N*N + N + 2)/2",
     "poly_upper_bound_kernel"
 )
 
@@ -41,24 +39,41 @@ def _set_polygone(start,len):
 
 # bins poly_idx such that the intersection counts are balanced. Returns the bin_edge_idx's. Expects result to be at least the size of poly_idxs
 def _balance_blocks(poly_idxs, intersection_counts):
-    result = cp.empty(len(poly_idxs), dtype=cp.int32)
-    new_intersection_counts = cp.empty(len(intersection_counts), dtype=cp.int32)
-    bin_edges = cp.linspace(0, BATCH_SIZE, CUTTING_LINES_BINS + 1, dtype=cp.int32)
-    r_idx= cp.empty(CUTTING_LINES_BINS + 1, dtype=cp.int32)
-    a=-1 #dirty way to have the first bin beeing 0
 
-    for i in range(CUTTING_LINES_BINS + 1):
-        b = bin_edges[i]        
+    #copy destinations
+    result = cp.empty(len(poly_idxs), dtype=cp.int32) 
+    new_intersection_counts = cp.empty(len(intersection_counts), dtype=cp.int32)
+    
+    # values of the bins
+    bin_edges = cp.linspace(0, BATCH_SIZE, CUTTING_LINES_BINS + 1, dtype=cp.int32)
+    # indices of the bins
+    edges_idx= cp.empty(CUTTING_LINES_BINS + 1, dtype=cp.int32)
+    
+
+    #make one 0-bin
+    mask = poly_idxs == 0
+    total = cp.sum(mask)
+    result[:total] = poly_idxs[mask]
+    edges_idx[0] = total
+
+
+    #make the other bins
+    for i in range(CUTTING_LINES_BINS):
+        a = bin_edges[i]
+        b = bin_edges[i+1]
         mask = (intersection_counts > a) & (intersection_counts <= b)
         total = cp.sum(mask)
-        result[r_idx[-1]:r_idx[-1]+total] = poly_idxs[mask] # copy the next bin
-        new_intersection_counts[r_idx[-1]:r_idx[-1]+total] = intersection_counts[mask] # apply the same to the intersection counts
-        r_idx.append(r_idx[-1]+total)
-        a=b
+        edges_idx[i+1] = edges_idx[i] + total
 
+        #copy the bin in the new location
+        result[edges_idx[i]:edges_idx[i+1]] = poly_idxs[mask]
+        #align the intersections with that too
+        new_intersection_counts[edges_idx[i]:edges_idx[i+1]] = intersection_counts[mask]
+
+    #copy over to the old arrays
     poly_idxs[...] = result
     intersection_counts[...] = new_intersection_counts
-    return r_idx
+    return edges_idx
     
 
 def generate_polys(net, x_min, x_max, y_min, y_max):
@@ -95,12 +110,12 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
 
 
             dbg_print("calculating intersections")
-            intersection_counts = cp.zeros(len(poly_idxs) + 1, dtype=cp.int16)
-            intersect_counter_kernel((ceil(len(poly_idxs)/COUNTER_BLOCKSIZE)),(COUNTER_BLOCKSIZE),(poly_idxs, values, intersection_counts[1:], layer_width, len(poly_idxs)))
+            intersection_counts = cp.zeros(len(poly_idxs), dtype=cp.int16)
+            intersect_counter_kernel((ceil(len(poly_idxs)/COUNTER_BLOCKSIZE),),(COUNTER_BLOCKSIZE,),(poly_idxs, values, intersection_counts, layer_width, len(poly_idxs)))
 
             if max(intersection_counts) > BATCH_SIZE:
                 more_lines = True # need to loop again
-                intersection_counts = intersection_counts.trunc(BATCH_SIZE)
+                intersection_counts[intersection_counts>BATCH_SIZE] = BATCH_SIZE
                 batchsize = BATCH_SIZE
             else:
                 batchsize = max(intersection_counts)
@@ -134,9 +149,9 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
 
 
             dbg_print("allocating new space")            
-            new_poly_count = new_poly_offsets[-1] # upper bound to total new polys
+            new_poly_count = new_poly_offsets[-1].item() # upper bound to total new polys
             new_poly_idxs = cp.full(len(poly_idxs) + new_poly_count, 0xFFFFFFFF, dtype=cp.int32) #expand size by the upper bound
-            new_points_count = point_offsets[-1] # upper bound to total new points
+            new_points_count = point_offsets[-1].item() # upper bound to total new points
             new_points = cp.full(len(points) + new_points_count, 0xFFFFFFFF, dtype=cp.float16) #expand size by the worst case scenario
 
 
@@ -150,8 +165,10 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
                 bin_intersections = intersection_counts[bin_start : bin_end].sum()
                 dbg_print(f"commiting bin ({bin_start}, {bin_end}) with {bin_end - bin_start} poly's and {bin_intersections} intersections.")
                 blocksize = min(SHARED_MEMORY // bin_intersections, CUTTER_BLOCKSIZE)
+                if blocksize == 0:
+                    blocksize = CUTTER_BLOCKSIZE
                 binsize = bin_edge_offsets[i+1] - bin_edge_offsets[i]
-                cutting_kernel((ceil(binsize/blocksize))(blocksize)(new_points, new_poly_idxs, new_poly_offsets, point_offsets, values, layer_width, batchsize, poly_count, bin_start)) #cut the polygons
+                cutting_kernel((ceil(binsize/blocksize),),(blocksize,),(new_points, new_poly_idxs, new_poly_offsets, point_offsets, values, layer_width, batchsize, poly_count, bin_start)) #cut the polygons
 
 
             dbg_print("removing empty poly's")
@@ -170,11 +187,11 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
 
 if __name__ == "__main__":
     net = torch.nn.Sequential(
-        torch.nn.Linear(2, 4),
+        torch.nn.Linear(2, 400),
         torch.nn.ReLU(),
-        torch.nn.Linear(4, 4),
+        torch.nn.Linear(400, 400),
         torch.nn.ReLU(),
-        torch.nn.Linear(4, 1),
+        torch.nn.Linear(400, 1),
         torch.nn.Sigmoid()
     )
     generate_polys(net, 0, 1, 0, 1)

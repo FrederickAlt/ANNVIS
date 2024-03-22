@@ -4,8 +4,8 @@
 #define EPSILON 1e-4
 #define DEBUG 1
 
-#include "cuda/types.cuh"
-#include "cuda/utils.cu"
+#include "types.cuh"
+#include "utils.cu"
 
 #if DEBUG
 #include <cassert>
