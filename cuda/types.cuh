@@ -41,19 +41,17 @@ struct point{
 };
 
 // for saving
-union h_point{
-    struct{
-        half x;
-        half y;
-    };
-    u_int32_t valid;
+union h_point{    
+    half x;
+    half y;    
 
     __device__ bool is_valid(){
-        return valid != 0xFFFFFFFF;
+        return ((u_int16_t) y << 16 | (u_int16_t) x) != 0xFFFFFFFF;
     }
 
     __device__ inline void invalidate(){
-        valid = 0xFFFFFFFF;
+        x = 0xFFFF;
+        y = 0xFFFF;
     }
 };
 

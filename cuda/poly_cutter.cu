@@ -4,13 +4,12 @@
 #define EPSILON 1e-4
 #define DEBUG 1
 
-#include "types.cuh"
-#include "utils.cuh"
+#include "cuda/types.cuh"
+#include "cuda/utils.cu"
 
 #if DEBUG
-#include <assert.h>
+#include <cassert>
 #endif
-
 
 __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_idx old_poly_ref, h_point a, h_point b, u_int8_t before_a, u_int8_t before_b ,int &new_poly_end_offset, int &new_points_end_offset,bool a_is_corner, bool b_is_corner){
     #if DEBUG
@@ -179,17 +178,19 @@ __device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, int
 
 
 // perform the cuts per batch of neurons and polygone. Saves the results in a new array. Sets unused points to INFINITY.
-__global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *new_poly_offsets, int *points_offsets, half* values, short layer_width, int batchsize, int poly_count, bool evaluates_to_zero, int intersected_poly_offset){
+extern "C" __global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *new_poly_offsets, int *points_offsets, half* values, short layer_width, int batchsize, int poly_count, bool evaluates_to_zero, int intersected_poly_offset){
 
-    int glob_idx = intersected_poly_offset + threadIdx.x + blockIdx.x * blockDim.x; // gloabl threadid
-    if(glob_idx >= poly_count) return; // check if we are in the bounds of the batch
+    int glob_idx = threadIdx.x + blockIdx.x * blockDim.x; // global threadid
+    int p_idx = intersected_poly_offset + glob_idx; // the index of the polygone in the batch    
+    if(glob_idx >= poly_count) return; 
+    
     int new_poly_end_offset = new_poly_offsets[glob_idx]; // offset for the insertion of new polygones
     __shared__ line shared_line_buffer[BLOCKSIZE*BATCHSIZE]; 
     line* line_buffer = &shared_line_buffer[threadIdx.x]; // intersecting lines
     short cut_count = 0; // amount of intersecting lines
     int insert_points_offset = points_offsets[glob_idx]; // offset for the insertion of new points
     int cur_poly_offset = new_poly_end_offset; // poly to currently processed poly
-    poly_idxs[new_poly_end_offset++] = poly_idxs[glob_idx]; // copy the polygon into coalescent memory
+    poly_idxs[new_poly_end_offset++] = poly_idxs[p_idx]; // copy the polygon into coalescent memory
     
         
     do{

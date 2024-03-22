@@ -1,8 +1,8 @@
-#include "types.cuh"
-#include "utils.cuh"
+#include "cuda/types.cuh"
+#include "cuda/utils.cu"
 
 // calculates the amount of intersections for each polygone to prepare new memory allocation and batch the cutting neurons
-__global__ void calc_poly_intersection_count(poly_idx* poly_idxs, half* values, short* intersection_counts, short layer_width, int poly_count){
+extern "C" __global__ void calc_poly_intersection_count(poly_idx* poly_idxs, half* values, short* intersection_counts, short layer_width, int poly_count){
     int glob_idx = threadIdx.x + blockIdx.x * blockDim.x;
     if (glob_idx >= poly_count) return;
     poly_idx &poly_ref = poly_idxs[glob_idx];

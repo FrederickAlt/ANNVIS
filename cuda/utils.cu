@@ -1,4 +1,5 @@
-#include "utils.cuh"
+#pragma once
+#include "cuda/types.cuh"
 
 #ifndef EPSILON
 #define EPSILON 0.0001
