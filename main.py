@@ -1,7 +1,5 @@
 import torch
 import cupy as cp
-import subprocess
-import os
 from math import ceil
 
 BATCH_SIZE = 8
