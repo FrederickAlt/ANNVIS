@@ -9,6 +9,10 @@
 
 #if DEBUG
 #include <cassert>
+#include <stdio.h>
+#define debug_print(str) printf(str)
+#else
+#define debug_print 
 #endif
 
 __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_idx old_poly_ref, h_point a, h_point b, u_int8_t before_a, u_int8_t before_b ,int &new_poly_end_offset, int &new_points_end_offset,bool a_is_corner, bool b_is_corner){
@@ -180,6 +184,7 @@ __device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, int
 // perform the cuts per batch of neurons and polygone. Saves the results in a new array. Sets unused points to INFINITY.
 extern "C" __global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_idxs, int *new_poly_offsets, int *points_offsets, half* values, short layer_width, int batchsize, int poly_count, bool evaluates_to_zero, int intersected_poly_offset){
 
+    printf("kernel start");
     int glob_idx = threadIdx.x + blockIdx.x * blockDim.x; // global threadid
     int p_idx = intersected_poly_offset + glob_idx; // the index of the polygone in the batch    
     if(glob_idx >= poly_count) return; 
@@ -191,6 +196,7 @@ extern "C" __global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_i
     int insert_points_offset = points_offsets[glob_idx]; // offset for the insertion of new points
     int cur_poly_offset = new_poly_end_offset; // poly to currently processed poly
     poly_idxs[new_poly_end_offset++] = poly_idxs[p_idx]; // copy the polygon into coalescent memory
+    debug_print("initialization complete");
     
         
     do{
@@ -207,9 +213,7 @@ extern "C" __global__ void poly_cutting_kernel(h_point* points, poly_idx* poly_i
     for(short cut_idx = 0; cut_idx < cut_count; cut_idx++){
         cut_poly(cur_poly_ref, line_buffer[cut_idx], points, poly_idxs, layer_width, new_poly_end_offset, insert_points_offset);
         if(__any_sync(__activemask(), points_offsets[glob_idx+1] - insert_points_offset < cur_poly_ref.get_len() + 4)) //check if any thread in the warp could be running out of memory. This should rarely happen
-            densify_points(poly_idxs, points, insert_points_offset);            
-        
-            
+            densify_points(poly_idxs, points, insert_points_offset);
     }
 
     cur_poly_offset++;// proceed to the next polygon
