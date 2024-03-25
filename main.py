@@ -179,7 +179,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
 
             dbg_print("removing empty points")
             points = points[point_count:] # remove the old points
-            points = new_points[new_points != 0xFFFFFFFF] # remove the empty points
+            points = new_points[new_points != 0xFFFF] # remove the empty points
             del new_points
 
 
