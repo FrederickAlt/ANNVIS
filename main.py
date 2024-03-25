@@ -151,7 +151,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             new_poly_idxs = cp.full(len(poly_idxs) + new_poly_count, 0xFFFFFFFF, dtype=cp.int32) #expand size by the upper bound
             new_poly_idxs[:len(poly_idxs)] = poly_idxs
             new_points_count = point_offsets[-1].item() # upper bound to total new points
-            new_points = cp.full((len(points)+ new_points_count,2), 0xFFFFFFFF, dtype=cp.float16) #expand size by the worst case scenario
+            new_points = cp.full((len(points)+ new_points_count,2), 0xFFFF, dtype=cp.float16) #expand size by the worst case scenario
             new_points[:len(points)] = points # copy over the old points
 
 
