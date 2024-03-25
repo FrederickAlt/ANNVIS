@@ -1,7 +1,5 @@
 import torch
 import cupy as cp
-import subprocess
-import os
 from math import ceil
 
 BATCH_SIZE = 8
@@ -151,8 +149,10 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             dbg_print("allocating new space")            
             new_poly_count = new_poly_offsets[-1].item() # upper bound to total new polys
             new_poly_idxs = cp.full(len(poly_idxs) + new_poly_count, 0xFFFFFFFF, dtype=cp.int32) #expand size by the upper bound
+            new_poly_idxs[:len(poly_idxs)] = poly_idxs
             new_points_count = point_offsets[-1].item() # upper bound to total new points
-            new_points = cp.full(len(points) + new_points_count, 0xFFFFFFFF, dtype=cp.float16) #expand size by the worst case scenario
+            new_points = cp.full((len(points)+ new_points_count,2), 0xFFFFFFFF, dtype=cp.float16) #expand size by the worst case scenario
+            new_points[:len(points)] = points # copy over the old points
 
 
             dbg_print("cutting polygone")            
@@ -160,8 +160,8 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             point_count = len(points)
             cutting_kernel.max_dynamic_shared_size_bytes = SHARED_MEMORY
             for i in range(len(bin_edge_offsets) - 1):                
-                bin_start = bin_edge_offsets[i]
-                bin_end = bin_edge_offsets[i+1] 
+                bin_start = bin_edge_offsets[i].item()
+                bin_end = bin_edge_offsets[i+1].item() 
                 bin_intersections = intersection_counts[bin_start : bin_end].sum()
                 dbg_print(f"commiting bin ({bin_start}, {bin_end}) with {bin_end - bin_start} poly's and {bin_intersections} intersections.")
                 blocksize = min(SHARED_MEMORY // bin_intersections, CUTTER_BLOCKSIZE)

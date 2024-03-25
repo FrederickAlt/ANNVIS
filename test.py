@@ -3,9 +3,7 @@
 import ctypes
 from ctypes import c_double, c_int32
 import numpy as np
-from matplotlib import pyplot as plt
 from torch import nn
-from matplotlib import pyplot as plt
 
 net = nn.Sequential(
         nn.Linear(2, 80),
@@ -65,7 +63,3 @@ def generateLines():
     return arr.astype(np.float32)
 
 arr = generateLines()
-
-# for line in arr:
-#     plt.plot(line[:,0], line[:,1])
-# plt.show()
