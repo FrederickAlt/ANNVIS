@@ -1,8 +1,8 @@
 #include "types.cuh"
 #include "utils.cu"
 
-// calculates the amount of intersections for each polygone to prepare new memory allocation and batch the cutting neurons
-extern "C" __global__ void calc_poly_intersection_count(poly_idx* poly_idxs, half* values, short* intersection_counts, short layer_width, int poly_count){
+// calculates the amount of inpoly_upper_bound_kernel = cp.ElementwiseKernel('int16 N', 'int16 R',     "R = (N**2 + N + 2)/2",     "poly_upper_bound_kernel" )tersections for each polygone to prepare new memory allocation and batch the cutting neurons
+__global__ void calc_poly_intersection_count_kernel(poly_idx* poly_idxs, half* values, short* intersection_counts, short layer_width, int poly_count){
     int glob_idx = threadIdx.x + blockIdx.x * blockDim.x;
     if (glob_idx >= poly_count) return;
     poly_idx &poly_ref = poly_idxs[glob_idx];
@@ -13,4 +13,9 @@ extern "C" __global__ void calc_poly_intersection_count(poly_idx* poly_idxs, hal
             intersection_count++;
         }
     }
+}
+
+extern "C" void calc_poly_intersection_count(poly_idx* poly_idxs, half* values, short* intersection_counts, short layer_width, int poly_count, int block_size){    
+    int grid_size = (poly_count + block_size - 1) / block_size; //hack for ceil without using
+    calc_poly_intersection_count_kernel<<<grid_size, block_size>>>(poly_idxs, values, intersection_counts, layer_width, poly_count);
 }

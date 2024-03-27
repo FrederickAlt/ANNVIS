@@ -50,8 +50,8 @@ union h_point{
     }
 
     __device__ inline void invalidate(){
-        x = 0xFFFF;
-        y = 0xFFFF;
+        x = NAN;
+        y = NAN;
     }
 };
 
@@ -89,6 +89,11 @@ struct poly_idx{
 
     __device__ inline void set_start(u_int32_t s){
         start = s;
+    }
+
+    __device__ inline void invalidate(){
+        start = 0xFFFFFFFF;
+        len = 0xFF;
     }
 };
 
