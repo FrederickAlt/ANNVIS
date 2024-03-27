@@ -189,7 +189,8 @@ __device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, int
 }
 
 // perform the cuts per batch of neurons and polygone. Saves the results in a new array. Sets unused points to INFINITY.
-__global__ void poly_cutting_kernel(h_point* points, half* values, int *points_offsets, poly_idx* poly_idxs, int *new_poly_offsets, short layer_width, int bin_len, int* line_offsets){
+__global__ void poly_cutting_kernel(h_point* points, half* values, int *points_offsets, poly_idx* poly_idxs, int *new_poly_offsets, short layer_width,
+                                    int bin_len, int16_t* line_offsets){
 
     printf("kernel start");
     int glob_idx = threadIdx.x + blockIdx.x * blockDim.x;
@@ -250,43 +251,61 @@ int16_t *intersection_counts, int32_t *d_bin_edge_offsets, int32_t bin_count, in
 
 
     // shared memory offsets
-    int *line_offsets, l=0;
-    gpuErrchk(cudaMalloc(&line_offsets, max_bin_size * sizeof(int)));
-
+    int16_t line_offsets[max_bin_size];
+    
 
     //launch a kernel for every bin
-    for(int bin_idx=0; bin_idx < bin_count; bin_idx++){
+    cudaStream_t stream;
+    cudaStreamCreate(&stream);
+    for(int bin_idx=0; bin_idx < bin_count; bin_idx++){        
         debug_print("preparing kernel execution\n");
         int bin_len = bin_edge_offsets[bin_idx+1] - bin_edge_offsets[bin_idx]; //total amount of polygons in the bin
         if (bin_len == 0)
             continue;
         int bin_start = bin_edge_offsets[bin_idx]; // start index of the bin
-        int bin_end = bin_edge_offsets[bin_idx+1]; // end index of the bin
-        int total_intersections = intersection_counts[bin_idx];
-        for(int i = bin_start + 1; i < bin_end; i++){
-            total_intersections += intersection_counts[i];
-        }        
-        if (total_intersections == 0)
+        int max_block_intersections, block_intersections = intersection_counts[bin_start];
+        restart:
+        for(int i = 1; i < bin_len; i++){
+            if (i % blocksize == 0){
+                max_block_intersections = max(max_block_intersections, block_intersections);
+                block_intersections = 0;
+            }
+            block_intersections += intersection_counts[bin_start + i];
+            if (block_intersections > SHARED_MEMORY / sizeof(line)){
+                blocksize/=2; // reduce the blocksize
+                goto restart; // restart the loop
+            }
+        }
+        if (max_block_intersections == 0){
             continue;
-
-        int cur_blocksize = min(SHARED_MEMORY / total_intersections, blocksize); // Try to use BLOCKSIZE threads per block considering the avail. shared memory
-
-        gpuErrchk(cudaMemset(line_offsets, 0, max_bin_size * sizeof(int)));
-        line_offsets[l++] = 0;
-        // for every block segment the shared memory properly
-        for(int i = bin_start + 1; i < bin_end; i++){
-            if(i % cur_blocksize == 0) // new blocks startes -> new shared memory starts
-                line_offsets[l++] = 0;
-            else
-                line_offsets[l++] = line_offsets[l-1] + intersection_counts[l-1];
         }
 
-        debug_print("starting kernel execution\n");
-        poly_cutting_kernel<<<(bin_len + cur_blocksize - 1) / cur_blocksize, cur_blocksize>>>(d_points, d_values, d_new_point_offsets, d_poly_idxs, 
-        d_new_poly_offsets, layer_width, bin_len, line_offsets);
+        int shared_memory_usuage = max_block_intersections * sizeof(line); // the amount of shared memory that will be used        
+                
+        // for every block segment the shared memory properly
+        for(int i = 0; i < bin_len; i++){
+            if(i % blocksize == 0) // new blocks startes -> new shared memory starts
+                line_offsets[i] = 0;
+            else
+                line_offsets[i] = line_offsets[i-1] + intersection_counts[bin_start+i-1];
+        }
+
+        int16_t *d_line_offsets;
+        gpuErrchk(cudaMallocAsync(&d_line_offsets, bin_len * sizeof(int16_t), stream));
+        gpuErrchk(cudaMemcpyAsync(d_line_offsets, line_offsets, bin_len * sizeof(int16_t), cudaMemcpyHostToDevice, stream));
+
+        debug_print("starting kernel execution with parameters (%d,%d,%d)\n", (bin_len + blocksize - 1) / blocksize, blocksize, shared_memory_usuage);
+        poly_cutting_kernel<<<(bin_len + blocksize - 1) / blocksize, blocksize, shared_memory_usuage, stream>>>(
+            d_points, d_values, d_new_point_offsets, d_poly_idxs, d_new_poly_offsets, layer_width, bin_len, d_line_offsets);
+
+        gpuErrchk(cudaFreeAsync(d_line_offsets, stream));
     }
 
-    gpuErrchk(cudaFree(line_offsets));
+    // wait for all kernels to finish
+    cudaStreamSynchronize(stream);
+    cudaStreamDestroy(stream);
+
+    // cleanup    
     delete[] bin_edge_offsets;
 
     // Check if kernel launch (and execution) caused any errors

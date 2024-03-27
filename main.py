@@ -57,7 +57,7 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     d_new_poly_idxs = ctypes.c_void_p(new_poly_idxs.data_ptr())
     d_new_poly_offsets = ctypes.c_void_p(new_poly_offsets.data_ptr())
     h_intersection_counts = intersection_counts.cpu()
-    h_intersection_counts = ctypes.c_void_p(intersection_counts.data_ptr())
+    h_intersection_counts = ctypes.c_void_p(h_intersection_counts.data_ptr())
     d_bin_edge_offsets = ctypes.c_void_p(bin_edge_offsets.data_ptr())    
     dbg_print("begin cutting polygons") 
     c_cutting_kernel(d_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, h_intersection_counts, 
@@ -89,7 +89,7 @@ def _balance_blocks(poly_idxs, intersection_counts):
 
     #copy destinations
     result = torch.empty(len(poly_idxs), dtype=torch.int32) 
-    new_intersection_counts = torch.empty(len(intersection_counts), dtype=torch.int32)
+    new_intersection_counts = torch.empty(len(intersection_counts), dtype=torch.int16)
     
     # values of the bins
     bin_edges = torch.linspace(0, BATCH_SIZE, CUTTING_LINES_BINS + 1, dtype=torch.int32)
