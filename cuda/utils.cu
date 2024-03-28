@@ -1,16 +1,31 @@
 #pragma once
 #include "types.cuh"
+#include <stdio.h>
+
+#define IDX(i, j, stride) ((i)* (stride) + (j)) // column major indexing for device arrays
 
 #ifndef EPSILON
 #define EPSILON 0.0001
 #endif
 
+#ifdef DEBUG 
+#define D(x) x
+#else 
+#define D(x)
+#endif
+
+#define mainPrint(...) if(threadIdx.x == 0 && blockIdx.x == 0) printf(__VA_ARGS__)
+
 // check if a neuron evaluates to zero on a given polygone
-__device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, short layer_width, short l_idx){
+__device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, u_int16_t layer_width, u_int16_t l_idx){
     float max, min;
-    max = min = values[poly_idx.get_start()];
-    for (short i = 1; i < poly_idx.get_len(); i++){
-        float val = values[(poly_idx.get_start() + i)*layer_width + l_idx];
+    D(printf("poly_idx: start=%u, len=%u\n", poly_idx.get_start(), poly_idx.get_len());)
+    D(printf("l_idx: %u\n", l_idx);)
+    max = min = __half2float(values[poly_idx.get_start()]);
+    for (u_int16_t i = 1; i < poly_idx.get_len(); i++){
+        int val_index = IDX(poly_idx.get_start() + i, l_idx, layer_width);
+        D(printf("val_index: %d, %u -> %d\n", i, l_idx, val_index));
+        float val = __half2float(values[val_index]); // float allows comparisons
         if (val > max){
             max = val;
         }
@@ -22,14 +37,14 @@ __device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, short 
 }
 
 // generate a line based on the corners of the polygone and the values of the neurons
-__device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point* points, short l_idx){
+__device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point* points, u_int16_t l_idx){
     line l;
-    short len = poly_ref.get_len();
+    u_int16_t len = poly_ref.get_len();
     // heuristic to get points spaced far apart
     u_int8_t stepsize = len / 3;
-    short a_idx = poly_ref.get_start();
-    short b_idx = poly_ref.get_start() + stepsize;
-    short c_idx = poly_ref.get_start() + 2*stepsize;
+    u_int16_t a_idx = poly_ref.get_start();
+    u_int16_t b_idx = poly_ref.get_start() + stepsize;
+    u_int16_t c_idx = poly_ref.get_start() + 2*stepsize;
 
     // get the points to interpolate between for the linear map
     point a = point_from(points[a_idx]);

@@ -123,15 +123,15 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
 }
 
 
-__device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* points, poly_idx* poly_idxs, short layer_width, int &insert_poly_offset, int &new_points_end_offset){
-    short len = poly_ref.get_len();
-    short a_idx = poly_ref.get_start();
+__device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* points, poly_idx* poly_idxs, u_int16_t layer_width, int &insert_poly_offset, int &new_points_end_offset){
+    u_int16_t len = poly_ref.get_len();
+    u_int16_t a_idx = poly_ref.get_start();
     h_point intersect_pts[2];
     u_int8_t intersect_idx[2];
     bool is_corner[2];
-    short intersect_count = 0;
+    u_int16_t intersect_count = 0;
     
-    for(short i = 0; i < len; i++){
+    for(u_int16_t i = 0; i < len; i++){
         point src = point_from(points[a_idx + i]); // where the line originates from
         point dest = point_from(points[a_idx + (i+1)%len]); // where it goes to
         line e = line_from_points(src, dest);
@@ -189,11 +189,11 @@ __device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, int
 }
 
 // perform the cuts per batch of neurons and polygone. Saves the results in a new array. Sets unused points to INFINITY.
-__global__ void poly_cutting_kernel(h_point* points, half* values, int *points_offsets, poly_idx* poly_idxs, int *new_poly_offsets, short layer_width,
-                                    int bin_len, int16_t* line_offsets){
-
-    printf("kernel start");
+__global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *points_offsets, poly_idx* poly_idxs, u_int32_t *new_poly_offsets, u_int16_t layer_width,
+                                    u_int32_t bin_len, int16_t* line_offsets){
+    
     int glob_idx = threadIdx.x + blockIdx.x * blockDim.x;
+    D(mainPrint("kernel start\n");)
     if(glob_idx >= bin_len) return;
     
     int insert_poly_offset = new_poly_offsets[glob_idx]; // the index where new poly's are inserted
@@ -207,22 +207,25 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, int *points_o
     int cur_poly_offset = insert_poly_offset; // currently processed poly
     poly_idxs[insert_poly_offset++] = poly_idxs[glob_idx]; // copy the polygon into coalescent memory
     
-    debug_print("initialization complete");
+    D(mainPrint("initialization complete\n");)
 
     do{
     poly_idx &cur_poly_ref = poly_idxs[cur_poly_offset]; //convenience reference to current poly
 
     // fill the line buffer with the intersecting lines for the polygone
-    short cut_count = 0; // amount of intersecting lines
-    for(short l_idx = 0; l_idx < layer_width; l_idx++){
-        if(evaluates_to_zero){
-            line_buffer[l_idx] = line_from_values(cur_poly_ref, values, points, l_idx);
+    u_int16_t cut_count = 0; // amount of intersecting lines
+    for(u_int16_t l_idx = 0; l_idx < layer_width; l_idx++){
+        D(printf("l_idx: %u\n", (unsigned int) l_idx);)
+        if(evaluates_to_zero(cur_poly_ref, values, layer_width, l_idx)){
+            D(mainPrint("generating line %u\n", (unsigned int) l_idx);)
+            line temp = line_from_values(cur_poly_ref, values, points, l_idx);
+            line_buffer[l_idx] = temp;
             cut_count++;
         }
     }
 
     // perform the cuts
-    for(short cut_idx = 0; cut_idx < cut_count; cut_idx++){
+    for(u_int16_t cut_idx = 0; cut_idx < cut_count; cut_idx++){
         cut_poly(cur_poly_ref, line_buffer[cut_idx], points, poly_idxs, layer_width, insert_poly_offset, insert_points_offset);
         if(__any_sync(__activemask(), points_offsets[glob_idx+1] - insert_points_offset < cur_poly_ref.get_len() + 4)) //check if any thread in the warp could be running out of memory. This should rarely happen
             densify_points(poly_idxs, points, insert_points_offset);
@@ -232,8 +235,8 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, int *points_o
     }while(cur_poly_offset < insert_poly_offset); // is there any next polygone?
 };
 
-extern "C" void cut_polys(h_point* d_points, half* d_values, int32_t *d_new_point_offsets, poly_idx *d_poly_idxs, int32_t *d_new_poly_offsets, 
-int16_t *intersection_counts, int32_t *d_bin_edge_offsets, int32_t bin_count, int16_t layer_width, int32_t blocksize){
+extern "C" void cut_polys(h_point* d_points, half* d_values, u_int32_t *d_new_point_offsets, poly_idx *d_poly_idxs, u_int32_t *d_new_poly_offsets, 
+u_int16_t *intersection_counts, u_int32_t *d_bin_edge_offsets, u_int32_t bin_count, u_int16_t layer_width, u_int32_t blocksize){
     
     debug_print("starting poly cutting\n");
 
@@ -252,6 +255,16 @@ int16_t *intersection_counts, int32_t *d_bin_edge_offsets, int32_t bin_count, in
 
     // shared memory offsets
     int16_t line_offsets[max_bin_size];
+
+
+    //print out all intersections
+    for(int i = 0; i < bin_count; i++){
+        debug_print("bin %d: ", i);
+        for(int j = bin_edge_offsets[i]; j < bin_edge_offsets[i+1]; j++){
+            debug_print("%d -> %u; ",j, (unsigned int) intersection_counts[j]);
+        }
+        debug_print("\n");
+    }
     
 
     //launch a kernel for every bin
@@ -259,11 +272,14 @@ int16_t *intersection_counts, int32_t *d_bin_edge_offsets, int32_t bin_count, in
     cudaStreamCreate(&stream);
     for(int bin_idx=0; bin_idx < bin_count; bin_idx++){        
         debug_print("preparing kernel execution\n");
-        int bin_len = bin_edge_offsets[bin_idx+1] - bin_edge_offsets[bin_idx]; //total amount of polygons in the bin
-        if (bin_len == 0)
+        u_int32_t bin_len = bin_edge_offsets[bin_idx+1] - bin_edge_offsets[bin_idx]; //total amount of polygons in the bin
+        if (bin_len == 0){
+            debug_print("bin is empty\n");
             continue;
-        int bin_start = bin_edge_offsets[bin_idx]; // start index of the bin
-        int max_block_intersections, block_intersections = intersection_counts[bin_start];
+        }
+        u_int32_t bin_start = bin_edge_offsets[bin_idx]; // start index of the bin
+        u_int32_t max_block_intersections, block_intersections;
+        block_intersections = max_block_intersections = intersection_counts[bin_start];
         restart:
         for(int i = 1; i < bin_len; i++){
             if (i % blocksize == 0){
@@ -273,14 +289,15 @@ int16_t *intersection_counts, int32_t *d_bin_edge_offsets, int32_t bin_count, in
             block_intersections += intersection_counts[bin_start + i];
             if (block_intersections > SHARED_MEMORY / sizeof(line)){
                 blocksize/=2; // reduce the blocksize
-                goto restart; // restart the loop
+                max_block_intersections = 0; // restart the loop
+                goto restart; 
             }
         }
-        if (max_block_intersections == 0){
-            continue;
-        }
+        max_block_intersections = max(max_block_intersections, block_intersections);
+        if (DEBUG)
+            assert(max_block_intersections > 0); // should not be possible
 
-        int shared_memory_usuage = max_block_intersections * sizeof(line); // the amount of shared memory that will be used        
+        u_int32_t shared_memory_usuage = max_block_intersections * sizeof(line); // the amount of shared memory that will be used        
                 
         // for every block segment the shared memory properly
         for(int i = 0; i < bin_len; i++){
@@ -294,7 +311,7 @@ int16_t *intersection_counts, int32_t *d_bin_edge_offsets, int32_t bin_count, in
         gpuErrchk(cudaMallocAsync(&d_line_offsets, bin_len * sizeof(int16_t), stream));
         gpuErrchk(cudaMemcpyAsync(d_line_offsets, line_offsets, bin_len * sizeof(int16_t), cudaMemcpyHostToDevice, stream));
 
-        debug_print("starting kernel execution with parameters (%d,%d,%d)\n", (bin_len + blocksize - 1) / blocksize, blocksize, shared_memory_usuage);
+        debug_print("starting kernel execution with parameters (%u,%u,%u)\n", (bin_len + blocksize - 1) / blocksize, blocksize, shared_memory_usuage);
         poly_cutting_kernel<<<(bin_len + blocksize - 1) / blocksize, blocksize, shared_memory_usuage, stream>>>(
             d_points, d_values, d_new_point_offsets, d_poly_idxs, d_new_poly_offsets, layer_width, bin_len, d_line_offsets);
 

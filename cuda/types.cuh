@@ -70,8 +70,8 @@ struct line{
 // supports 134 million polygones with at most 34 corners. Otherwise expand to 64 bit in future
 struct poly_idx{
     private:
-    uint start : 27;
-    uint len :5;    
+    uint len :5;
+    uint start : 27;        
     public:
     
     //we can assume 3 corners minimum

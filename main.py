@@ -26,6 +26,14 @@ def intersect_counter(poly_idxs, values, intersection_counts, layer_width):
 cutting_dll = ctypes.CDLL("./poly_cutter.so")
 c_cutting_kernel = cutting_dll.cut_polys
 
+def _infer_layout(tensor):
+    strides = tensor.stride()
+    sorted_strides_with_dims = sorted(enumerate(strides), key=lambda x: x[1])
+    sorted_dims = [dim for dim, stride in sorted_strides_with_dims]
+
+    return sorted_dims
+
+
 def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offsets, layer_width):
 
     dbg_print("calculating new poly offsets")
@@ -38,7 +46,7 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     dbg_print("calculating new points offsets")
     points_upper_bounds = poly_upper_bounds * 4 # each time a new poly is created, 4 points can be added
     points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory
-    points_upper_bounds += poly_idxs & 0b11111 # add the new points to the old ones since we copy them over
+    points_upper_bounds += _get_len(poly_idxs) # add the new points to the old ones since we copy them over
     new_point_offsets = torch.cumsum(points_upper_bounds,dim=0,dtype=torch.int32) # calculate the offset where new points are inserted by each thread
 
 
@@ -51,18 +59,53 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     new_points[:len(points)] = points # copy over the old points
 
     bin_count= len(bin_edge_offsets) - 1
+
+    # make sure the arrays are contiguous
+    points = points.contiguous()
+    dim_order = _infer_layout(points)
+    dbg_print("points dim order: ", dim_order)
+    values = values.contiguous()
+    dim_order = _infer_layout(values)
+    dbg_print("values dim order: ", dim_order)
+    new_points = new_points.contiguous()
+    dim_order = _infer_layout(new_points)
+    dbg_print("new_points dim order: ", dim_order)
+    new_point_offsets = new_point_offsets.contiguous()
+    dim_order = _infer_layout(new_point_offsets)
+    dbg_print("new_point_offsets dim order: ", dim_order)
+    new_poly_idxs = new_poly_idxs.contiguous()
+    dim_order = _infer_layout(new_poly_idxs)
+    dbg_print("new_poly_idxs dim order: ", dim_order)
+    new_poly_offsets = new_poly_offsets.contiguous()
+    dim_order = _infer_layout(new_poly_offsets)
+    dbg_print("new_poly_offsets dim order: ", dim_order)
+    intersection_counts = intersection_counts.contiguous()
+    dim_order = _infer_layout(intersection_counts)
+    dbg_print("intersection_counts dim order: ", dim_order)
+    h_intersection_counts = intersection_counts.cpu()
+    dim_order = _infer_layout(h_intersection_counts)
+    dbg_print("h_intersection_counts dim order: ", dim_order)
+    bin_edge_offsets = bin_edge_offsets.contiguous()    
+    dim_order = _infer_layout(bin_edge_offsets)
+    dbg_print("bin_edge_offsets dim order: ", dim_order)
+
+
+    dbg_print("processing following intersections:")
+    dbg_print(intersection_counts)
+    dbg_print("binned as follows:")
+    dbg_print(bin_edge_offsets)
     d_points = ctypes.c_void_p(points.data_ptr())
     d_values = ctypes.c_void_p(values.data_ptr())
     d_new_point_offsets = ctypes.c_void_p(new_point_offsets.data_ptr())
     d_new_poly_idxs = ctypes.c_void_p(new_poly_idxs.data_ptr())
     d_new_poly_offsets = ctypes.c_void_p(new_poly_offsets.data_ptr())
-    h_intersection_counts = intersection_counts.cpu()
-    h_intersection_counts = ctypes.c_void_p(h_intersection_counts.data_ptr())
+    
+    h_intersection_counts_p = ctypes.c_void_p(h_intersection_counts.data_ptr())
     d_bin_edge_offsets = ctypes.c_void_p(bin_edge_offsets.data_ptr())    
     dbg_print("begin cutting polygons") 
-    c_cutting_kernel(d_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, h_intersection_counts, 
+    dbg_print("address of h_intersection_counts: ", hex(h_intersection_counts_p.value), "=", hex(h_intersection_counts.data_ptr()))
+    c_cutting_kernel(d_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, h_intersection_counts_p, 
                      d_bin_edge_offsets, bin_count, layer_width, CUTTER_BLOCKSIZE)
-
 
     dbg_print("removing empty poly's")
     poly_idxs = new_poly_idxs[~(new_poly_idxs ^ 0xFFFFFFFF)] # remove the empty poly's
@@ -82,7 +125,13 @@ def dbg_print(*args, **kwargs):
 
 # helper to deal with bitfields
 def _set_polygone(start,len):
-    return (start << 5) | len
+    return (start << 5) | (len - 3)
+
+def _get_start(poly):
+    return poly >> 5
+
+def _get_len(poly):
+    return (poly & 0b11111) + 3
 
 # bins poly_idx such that the intersection counts are balanced. Returns the bin_edge_idx's. Expects result to be at least the size of poly_idxs
 def _balance_blocks(poly_idxs, intersection_counts):
