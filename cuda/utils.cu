@@ -5,7 +5,7 @@
 #define IDX(i, j, stride) ((i)* (stride) + (j)) // column major indexing for device arrays
 
 #ifndef EPSILON
-#define EPSILON 0.0001
+#define EPSILON 0.001
 #endif
 
 #ifdef DEBUG 
@@ -19,12 +19,12 @@
 // check if a neuron evaluates to zero on a given polygone
 __device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, u_int16_t layer_width, u_int16_t l_idx){
     float max, min;
-    D(printf("poly_idx: start=%u, len=%u\n", poly_idx.get_start(), poly_idx.get_len());)
-    D(printf("l_idx: %u\n", l_idx);)
+    // D(printf("poly_idx: start=%u, len=%u\n", poly_idx.get_start(), poly_idx.get_len());)
+    // D(printf("l_idx: %u\n", l_idx);)
     max = min = __half2float(values[poly_idx.get_start()]);
     for (u_int16_t i = 1; i < poly_idx.get_len(); i++){
         int val_index = IDX(poly_idx.get_start() + i, l_idx, layer_width);
-        D(printf("val_index: %d, %u -> %d\n", i, l_idx, val_index));
+        // D(printf("val_index: %d, %u -> %d\n", i, l_idx, val_index));
         float val = __half2float(values[val_index]); // float allows comparisons
         if (val > max){
             max = val;
@@ -37,72 +37,66 @@ __device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, u_int1
 }
 
 // generate a line based on the corners of the polygone and the values of the neurons
-__device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point* points, u_int16_t l_idx){
+__device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point* points, u_int16_t layer_width, u_int16_t l_idx){
     line l;
     u_int16_t len = poly_ref.get_len();
     // heuristic to get points spaced far apart
     u_int8_t stepsize = len / 3;
-    u_int16_t a_idx = poly_ref.get_start();
-    u_int16_t b_idx = poly_ref.get_start() + stepsize;
-    u_int16_t c_idx = poly_ref.get_start() + 2*stepsize;
+    u_int16_t x_idx = poly_ref.get_start();
+    u_int16_t y_idx = poly_ref.get_start() + stepsize;
+    u_int16_t z_idx = poly_ref.get_start() + 2*stepsize;
 
-    // get the points to interpolate between for the linear map
-    point a = point_from(points[a_idx]);
-    point b = point_from(points[b_idx]);
-    point c = point_from(points[c_idx]);
+    // get the points to interpolate between for the linear map TODO load the points in shared memory and then load all values for this points
+    point x = point_from(points[x_idx]);
+    point y = point_from(points[y_idx]);
+    point z = point_from(points[z_idx]);
 
-    float a_val = values[a_idx];
-    float b_val = values[b_idx];
-    float c_val = values[c_idx];
+    float x_val = values[x_idx * layer_width + l_idx];
+    float y_val = values[y_idx * layer_width + l_idx];
+    float z_val = values[z_idx * layer_width + l_idx];
 
     // elliminate the constant param of the linear map
-    a = c - a;
-    b = c - b;
+    point a = z - x;
+    point b = z - y;
 
-    a_val = c_val - a_val;
-    b_val = c_val - b_val;
+    float a_val = z_val - x_val;
+    float b_val = z_val - y_val;
 
     // find the 0 level set of the plane spanned by a, b, c
-    float val_1 = (a_val * b.y - b_val * a.y);
-    float val_2 = (a_val * b.x - b_val * a.x);
-    // if the line is more horizontal than vertical
-    if (fabs(val_1) <= fabs(val_2)){
-        float inclination = val_1 / val_2;
-        l.v.x = 1;
-        l.v.y = inclination;
-    }
-    // if the line is more vertical than horizontal
-    else{
-        float inclination = val_2 / val_1;
-        l.v.x = inclination;
-        l.v.y = 1;
-    }
-    // set the bias correctly using c
-    if (fabs(c_val) < EPSILON){
-        l.b = {};
-    }
-    else{
-        l.b = h_point_from(c/c_val);
-    }
+    float v1 = a.y * b_val - a_val * b.y;
+    float v2 = a_val * b.x - a.x * b_val;
+    float norm = sqrt(v1*v1 + v2*v2);
+
+    D(assert(norm > EPSILON);) //if this happens, the polygone is constant and should have been elliminated before
+    
+    float mu = v1 * z.x + v2 * z.y - z_val;
+
+    v1/=norm;
+    v2/=norm;
+
+    l.set_v(v1, v2);
+    l.set_mu(mu);    
+
+    D(printf("line: v=(%f, %f), mu=(%f)\n", l.get_v().x, l.get_v().y, l.get_mu());)
     return l;
 }
 
 // find corner intersection. Intersection iff d(p, l) < EPSILON
 __device__ inline u_int8_t find_point_intersection(point p, line l){
-    point v = point_from(l.v);
-    point b = point_from(l.b);
+    point v = l.get_v();
+    point b = l.get_b();
+    D(assert(fabs(v.dot(v) - 1) < EPSILON);)
     point p_b = p - b;
-    v = v/ sqrt(v.dot(v));
     float d = sqrt(p_b.dot(v) - p_b.dot(p_b));
     return (d < EPSILON);
 }
 
 // find the intersection of an edge with a line. INFINITY if the intersection is not in the polygon
-__device__ inline float find_edge_intersection(line edge, line line){
-    point v1 = point_from(edge.v);
-    point v2 = point_from(line.v);
-    point b1 = point_from(edge.b);
-    point b2 = point_from(line.b);
+__device__ inline float find_edge_intersection(edge e, line l){
+    point v1 = e.get_v();
+    point v2 = l.get_v();
+    point b1 = e.get_b();
+    point b2 = l.get_b();
     point b = {b2.x - b1.x,b2.y - b1.y};
 
     float d = v1.x*v2.y - v1.y*v2.x;
@@ -117,9 +111,9 @@ __device__ inline float find_edge_intersection(line edge, line line){
 }
 
 
-__device__ inline line line_from_points(point src, point dest){
-    line l;
-    l.v = h_point_from(dest - src);
-    l.b = h_point_from(src);
+__device__ inline edge line_from_points(point src, point dest){
+    edge l;
+    l.set_v(dest - src);
+    l.set_b(src);
     return l;
 }

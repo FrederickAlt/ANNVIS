@@ -1,6 +1,18 @@
 #pragma once
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
+#if DEBUG
+#include <cassert>
+#define D(x) x
+#else
+#define D(x)
+#endif
+
+
+struct point;
+struct h_point;
+__device__ inline point point_from(h_point h);
+__device__ inline h_point h_point_from(point p);
 
 // used for computing. Registers are 32bit anyway
 struct point{    
@@ -38,15 +50,22 @@ struct point{
     __device__ inline float dot(const point& other){
         return x * other.x + y * other.y;
     }
+
+    __device__ inline point orth(){
+        point p;
+        p.x = -y;
+        p.y = x;
+        return p;
+    }
 };
 
 // for saving
-union h_point{    
+struct h_point{    
     half x;
     half y;    
 
     __device__ bool is_valid(){
-        return ((u_int16_t) y << 16 | (u_int16_t) x) != 0xFFFFFFFF;
+        return (((u_int16_t) y) << 16 | (u_int16_t) x) != 0xFFFFFFFF;
     }
 
     __device__ inline void invalidate(){
@@ -55,16 +74,82 @@ union h_point{
     }
 };
 
-struct line{
+struct edge{
+    private:
     h_point b;
     h_point v;
 
+    public:
     __device__ inline point operator()(const float& other){
         point p;
         p.x = __half2float(b.x) + __half2float(v.x) * other;
         p.y = __half2float(b.y) + __half2float(v.y) * other;
         return p;
     };
+
+    __device__ inline void set_b(point b){
+        this->b = h_point_from(b);
+    }
+
+    __device__ inline void set_v(point v){
+        this->v.x = __float2half(v.x);
+        this->v.y = __float2half(v.y);
+    }
+
+    __device__ inline point get_b(){
+        point p;
+        p.x = __half2float(b.x);
+        p.y = __half2float(b.y);
+        return p;
+    }
+
+    __device__ inline point get_v(){
+        point p;
+        p.x = __half2float(v.x);
+        p.y = __half2float(v.y);
+        return p;
+    }
+};
+
+// line as <x,v> = mu
+struct line{
+    private:
+    h_point v; //normed
+    half mu;
+
+    public:
+    __device__ inline void set_v(point v){  
+        float l = sqrt(v.x * v.x + v.y * v.y);
+        D(assert(fabs(l - 1) < 0.0001);)
+        this->v.x = __float2half(v.x / l);
+        this->v.y = __float2half(v.y / l);
+    }
+
+    __device__ inline void set_v(float x, float y){
+        float l = sqrt(x * x + y * y);
+        D(assert(fabs(l - 1) < 0.0001);)
+        this->v.x = __float2half(x / l);
+        this->v.y = __float2half(y / l);
+    }
+
+    __device__ inline point get_v(){
+        point p;
+        p.x = __half2float(v.x);
+        p.y = __half2float(v.y);
+        return p;
+    }
+
+    __device__ inline void set_mu(half mu){
+        this->mu = mu;
+    }
+
+    __device__ inline point get_b(){
+        return point_from(v) * __half2float(mu);
+    }
+
+    __device__ inline float get_mu(){
+        return __half2float(mu);
+    }
 };
 
 // supports 134 million polygones with at most 34 corners. Otherwise expand to 64 bit in future

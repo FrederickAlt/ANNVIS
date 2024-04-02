@@ -11,6 +11,8 @@ POINTS_SPARE_MEMORY = 2 #multiples of worst case memory usage for points thats a
 
 #TODO use streams and move initialization to early points
 
+#TODO to incorp beyond accuracy visualization, thicken multiple lines
+
 dll = ctypes.CDLL("./intersect_count.so")
 c_intersect_counter = dll.calc_poly_intersection_count
 
@@ -19,8 +21,7 @@ def intersect_counter(poly_idxs, values, intersection_counts, layer_width):
     poly_idxs = ctypes.c_void_p(poly_idxs.data_ptr())
     values = ctypes.c_void_p(values.data_ptr())
     intersection_counts = ctypes.c_void_p(intersection_counts.data_ptr())
-    c_intersect_counter(poly_idxs, values, intersection_counts, layer_width, poly_count, COUNTER_BLOCKSIZE)
-
+    c_intersect_counter(poly_idxs, values, intersection_counts, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
 
 
 cutting_dll = ctypes.CDLL("./poly_cutter.so")
@@ -31,7 +32,7 @@ def _infer_layout(tensor):
     sorted_strides_with_dims = sorted(enumerate(strides), key=lambda x: x[1])
     sorted_dims = [dim for dim, stride in sorted_strides_with_dims]
 
-    return sorted_dims
+    return sorted_dims[::-1]
 
 
 def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offsets, layer_width):
@@ -62,32 +63,32 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
 
     # make sure the arrays are contiguous
     points = points.contiguous()
-    dim_order = _infer_layout(points)
-    dbg_print("points dim order: ", dim_order)
+    # dim_order = _infer_layout(points)
+    # dbg_print("points dim order: ", dim_order)
     values = values.contiguous()
-    dim_order = _infer_layout(values)
-    dbg_print("values dim order: ", dim_order)
+    # dim_order = _infer_layout(values)
+    # dbg_print("values dim order: ", dim_order)
     new_points = new_points.contiguous()
-    dim_order = _infer_layout(new_points)
-    dbg_print("new_points dim order: ", dim_order)
+    # dim_order = _infer_layout(new_points)
+    # dbg_print("new_points dim order: ", dim_order)
     new_point_offsets = new_point_offsets.contiguous()
-    dim_order = _infer_layout(new_point_offsets)
-    dbg_print("new_point_offsets dim order: ", dim_order)
+    # dim_order = _infer_layout(new_point_offsets)
+    # dbg_print("new_point_offsets dim order: ", dim_order)
     new_poly_idxs = new_poly_idxs.contiguous()
-    dim_order = _infer_layout(new_poly_idxs)
-    dbg_print("new_poly_idxs dim order: ", dim_order)
+    # dim_order = _infer_layout(new_poly_idxs)
+    # dbg_print("new_poly_idxs dim order: ", dim_order)
     new_poly_offsets = new_poly_offsets.contiguous()
-    dim_order = _infer_layout(new_poly_offsets)
-    dbg_print("new_poly_offsets dim order: ", dim_order)
+    # dim_order = _infer_layout(new_poly_offsets)
+    # dbg_print("new_poly_offsets dim order: ", dim_order)
     intersection_counts = intersection_counts.contiguous()
-    dim_order = _infer_layout(intersection_counts)
-    dbg_print("intersection_counts dim order: ", dim_order)
+    # dim_order = _infer_layout(intersection_counts)
+    # dbg_print("intersection_counts dim order: ", dim_order)
     h_intersection_counts = intersection_counts.cpu()
-    dim_order = _infer_layout(h_intersection_counts)
-    dbg_print("h_intersection_counts dim order: ", dim_order)
+    # dim_order = _infer_layout(h_intersection_counts)
+    # dbg_print("h_intersection_counts dim order: ", dim_order)
     bin_edge_offsets = bin_edge_offsets.contiguous()    
-    dim_order = _infer_layout(bin_edge_offsets)
-    dbg_print("bin_edge_offsets dim order: ", dim_order)
+    # dim_order = _infer_layout(bin_edge_offsets)
+    # dbg_print("bin_edge_offsets dim order: ", dim_order)
 
 
     dbg_print("processing following intersections:")
@@ -102,10 +103,9 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     
     h_intersection_counts_p = ctypes.c_void_p(h_intersection_counts.data_ptr())
     d_bin_edge_offsets = ctypes.c_void_p(bin_edge_offsets.data_ptr())    
-    dbg_print("begin cutting polygons") 
-    dbg_print("address of h_intersection_counts: ", hex(h_intersection_counts_p.value), "=", hex(h_intersection_counts.data_ptr()))
+    dbg_print("begin cutting polygons")     
     c_cutting_kernel(d_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, h_intersection_counts_p, 
-                     d_bin_edge_offsets, bin_count, layer_width, CUTTER_BLOCKSIZE)
+                     d_bin_edge_offsets, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE)
 
     dbg_print("removing empty poly's")
     poly_idxs = new_poly_idxs[~(new_poly_idxs ^ 0xFFFFFFFF)] # remove the empty poly's
@@ -203,6 +203,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             if max(intersection_counts) > BATCH_SIZE:
                 more_lines = True # need to loop again
                 intersection_counts[intersection_counts>BATCH_SIZE] = BATCH_SIZE
+                dbg_print(f"batchsize exceeded, truncating intersection_counts to {BATCH_SIZE}")
             else:
                 more_lines = False # we are done after this
 
@@ -215,7 +216,6 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             dbg_print("balancing blocks")
             bin_edge_offsets = _balance_blocks(poly_idxs, intersection_counts) # reorganize blocks such that threads with similar workloads are grouped together
             first_processed_poly_idx = bin_edge_offsets[0] # these are not cut, we skip them
-            bin_edge_offsets = bin_edge_offsets[1:] # remove the first element from our bins, it marks the non-cut poly's end
             intersection_counts = intersection_counts[first_processed_poly_idx:] # remove the non-cut poly's
             
 
@@ -233,11 +233,32 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
 if __name__ == "__main__":
     device = "cuda" if torch.cuda.is_available() else "cpu"
     net = torch.nn.Sequential(
-        torch.nn.Linear(2, 400),
+        torch.nn.Linear(2, 2),
         torch.nn.ReLU(),
-        torch.nn.Linear(400, 400),
-        torch.nn.ReLU(),
-        torch.nn.Linear(400, 1),
-        torch.nn.Sigmoid()
+        torch.nn.Linear(2, 1)
     ).to(device)
+
+    w = net[0].weight
+    b = net[0].bias
+
+    with torch.no_grad():
+        w[0] = torch.tensor([[1.0, 0.0]])
+        w[1] = torch.tensor([[0.0, 1.0]])
+        b[...] = torch.tensor([-0.5, -0.5])
+
+        # import matplotlib.pyplot as plt
+        # import numpy as np
+
+        # x = np.linspace(0, 1, 100)
+        # y = np.linspace(0, 1, 100)
+        # X, Y = np.meshgrid(x, y)
+        # Z = np.zeros_like(X)
+
+        # for i in range(100):
+        #     for j in range(100):
+        #         Z[i, j] = (net[:2](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()
+
+        # plt.contourf(X, Y, Z, levels=100)
+        # plt.show()
+
     generate_polys(net, 0, 1, 0, 1)
