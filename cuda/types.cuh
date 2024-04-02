@@ -57,6 +57,18 @@ struct point{
         p.y = x;
         return p;
     }
+
+    __device__ inline float norm(){
+        return sqrt(x * x + y * y);
+    }
+
+    __device__ inline point normed(){
+        float l = norm();
+        point p;
+        p.x = x / l;
+        p.y = y / l;
+        return p;
+    }
 };
 
 // for saving
@@ -114,28 +126,26 @@ struct edge{
 // line as <x,v> = mu
 struct line{
     private:
-    h_point v; //normed
+    h_point n; //normed
     half mu;
 
     public:
-    __device__ inline void set_v(point v){  
-        float l = sqrt(v.x * v.x + v.y * v.y);
-        D(assert(fabs(l - 1) < 0.0001);)
-        this->v.x = __float2half(v.x / l);
-        this->v.y = __float2half(v.y / l);
+    __device__ inline void set_n(point n){
+        D(assert(fabs(n.x * n.x + n.y * n.y - 1) < 0.0001);)
+        this->n.x = __float2half(n.x);
+        this->n.y = __float2half(n.y);
     }
 
-    __device__ inline void set_v(float x, float y){
-        float l = sqrt(x * x + y * y);
-        D(assert(fabs(l - 1) < 0.0001);)
-        this->v.x = __float2half(x / l);
-        this->v.y = __float2half(y / l);
+    __device__ inline void set_n(float x, float y){
+        D(assert(fabs(x * x + y * y - 1) < 0.0001);)
+        this->n.x = __float2half(x);
+        this->n.y = __float2half(y);
     }
 
     __device__ inline point get_v(){
         point p;
-        p.x = __half2float(v.x);
-        p.y = __half2float(v.y);
+        p.x = __half2float(n.y);
+        p.y = -__half2float(n.x);
         return p;
     }
 
@@ -144,7 +154,7 @@ struct line{
     }
 
     __device__ inline point get_b(){
-        return point_from(v) * __half2float(mu);
+        return point_from(n) * __half2float(mu);
     }
 
     __device__ inline float get_mu(){

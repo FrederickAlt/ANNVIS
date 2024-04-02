@@ -125,9 +125,9 @@ __device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* p
     u_int16_t a_idx = poly_ref.get_start();
     h_point intersect_pts[2];
     u_int8_t intersect_idx[2];
-    bool is_corner[2];
+    bool is_corner[2] = {false, false};
     u_int16_t intersect_count = 0;
-    
+        
     for(u_int16_t i = 0; i < len; i++){
         point src = point_from(points[a_idx + i]); // where the line originates from
         point dest = point_from(points[a_idx + (i+1)%len]); // where it goes to
@@ -159,9 +159,11 @@ __device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* p
                 return;
             }
         }
+        else
+            D(printf("edge v=(%f,%f), b=(%f,%f) not intersected by: v=(%f,%f), b=(%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y);)
     }
-    D(printf("WARNING: no intersection found. This should not happen.\n");)
-    assert(false); // should not happen
+    printf("WARNING: no intersection found. Only happens for single corner intersections.\n");
+    //assert(false); // should not happen
 }
 
 
@@ -210,32 +212,32 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
     
     D(mainPrint("initialization complete\n");)
 
-    do{
-    poly_idx &cur_poly_ref = poly_idxs[cur_poly_offset]; //convenience reference to current poly
-
     // fill the line buffer with the intersecting lines for the polygone
-    u_int16_t cut_count = 0; // amount of intersecting lines
+    u_int16_t cut_count = 0; // amount of intersecting lines    
     for(u_int16_t l_idx = 0; l_idx < layer_width; l_idx++){
-        D(printf("l_idx: %u\n", (unsigned int) l_idx);)
-        if(evaluates_to_zero(cur_poly_ref, values, layer_width, l_idx)){
+        if(evaluates_to_zero(poly_idxs[cur_poly_offset], values, layer_width, l_idx)){
             D(mainPrint("generating line %u\n", (unsigned int) cut_count);)
-            line temp = line_from_values(cur_poly_ref, values, points, layer_width, l_idx);
+            line temp = line_from_values(poly_idxs[cur_poly_offset], values, points, layer_width, l_idx);
             line_buffer[cut_count++] = temp;
             if(batchsize == cut_count)
                 break;
         }
     }
 
+
+    do{
     // perform the cuts
     for(u_int16_t cut_idx = 0; cut_idx < cut_count; cut_idx++){
-        D(printf("cutting polygone %u\n", (unsigned int) cut_idx);)
-        cut_poly(cur_poly_ref, line_buffer[cut_idx], points, poly_idxs, layer_width, insert_poly_offset, insert_points_offset);
-        if(__any_sync(__activemask(), points_offsets[glob_idx+1] - insert_points_offset < cur_poly_ref.get_len() + 4)){ //check if any thread in the warp could be running out of memory. This should rarely happen
+        D(printf("------------------------------------------- cutting poly %u-------------------------------------------\n", (unsigned int) cut_idx);)
+        cut_poly(poly_idxs[cur_poly_offset], line_buffer[cut_idx], points, poly_idxs, layer_width, insert_poly_offset, insert_points_offset);
+        D(printf("------------------------------------------- ------------ -------------------------------------------\n");)
+        if(__any_sync(__activemask(), points_offsets[glob_idx+1] - insert_points_offset < poly_idxs[cur_poly_offset].get_len() + 4)){ //check if any thread in the warp could be running out of memory. This should rarely happen
             D(printf("recovering from out of memory\n");)
             densify_points(poly_idxs, points, insert_points_offset);
         }
     }
 
+    D(printf("finished cutting poly. Proceeding to the next\n");)
     cur_poly_offset++;// proceed to the next polygon
     }while(cur_poly_offset < insert_poly_offset); // is there any next polygone?
 };
@@ -335,4 +337,5 @@ u_int16_t *intersection_counts, u_int32_t *d_bin_edge_offsets, u_int32_t bin_cou
     if (cudaStatus != cudaSuccess) {
         fprintf(stderr, "poly_cutting_kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));
     }
+    D(printf("finished poly cutting\n");)
 }

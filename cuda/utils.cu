@@ -74,7 +74,7 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
     v1/=norm;
     v2/=norm;
 
-    l.set_v(v1, v2);
+    l.set_n(v1, v2);
     l.set_mu(mu);    
 
     D(printf("line: v=(%f, %f), mu=(%f)\n", l.get_v().x, l.get_v().y, l.get_mu());)
@@ -85,9 +85,7 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
 __device__ inline u_int8_t find_point_intersection(point p, line l){
     point v = l.get_v();
     point b = l.get_b();
-    D(assert(fabs(v.dot(v) - 1) < EPSILON);)
-    point p_b = p - b;
-    float d = sqrt(p_b.dot(v) - p_b.dot(p_b));
+    float d = fabs(fabs(p.dot(v.orth())) - b.norm());
     return (d < EPSILON);
 }
 
