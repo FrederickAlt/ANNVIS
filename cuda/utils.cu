@@ -115,3 +115,13 @@ __device__ inline edge line_from_points(point src, point dest){
     l.set_b(src);
     return l;
 }
+
+#if DEBUG
+__device__ void print_poly(poly_idx poly_ref, h_point* points){
+    printf("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
+    for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
+        printf("point %u: (%f, %f)\n", i, points[poly_ref.get_start() + i].get_x(), points[poly_ref.get_start() + i].get_y());
+    }
+    printf("\n");
+}
+#endif

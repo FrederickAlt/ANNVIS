@@ -246,19 +246,19 @@ if __name__ == "__main__":
         w[1] = torch.tensor([[0.0, 1.0]])
         b[...] = torch.tensor([-0.5, -0.5])
 
-        # import matplotlib.pyplot as plt
-        # import numpy as np
+        import matplotlib.pyplot as plt
+        import numpy as np
 
-        # x = np.linspace(0, 1, 100)
-        # y = np.linspace(0, 1, 100)
-        # X, Y = np.meshgrid(x, y)
-        # Z = np.zeros_like(X)
+        x = np.linspace(0, 1, 100)
+        y = np.linspace(0, 1, 100)
+        X, Y = np.meshgrid(x, y)
+        Z = np.zeros_like(X)
 
-        # for i in range(100):
-        #     for j in range(100):
-        #         Z[i, j] = (net[:2](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()
+        for i in range(100):
+            for j in range(100):
+                Z[i, j] = (net[:2](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()
 
-        # plt.contourf(X, Y, Z, levels=100)
-        # plt.show()
+        plt.contourf(X, Y, Z, levels=100)
+        plt.show()
 
     generate_polys(net, 0, 1, 0, 1)

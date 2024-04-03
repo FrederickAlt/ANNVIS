@@ -84,6 +84,14 @@ struct h_point{
         x = NAN;
         y = NAN;
     }
+
+    __device__ inline float get_x(){
+        return __half2float(x);
+    }
+
+    __device__ inline float get_y(){
+        return __half2float(y);
+    }
 };
 
 struct edge{
@@ -170,11 +178,11 @@ struct poly_idx{
     public:
     
     //we can assume 3 corners minimum
-    __device__ inline u_int8_t get_len(){
+    D(__host__) __device__ inline u_int8_t get_len(){
         return len + 3;
     }
 
-    __device__ inline u_int32_t get_start(){
+    D(__host__) __device__ inline u_int32_t get_start(){
         return start;
     }
 
