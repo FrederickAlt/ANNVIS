@@ -19,36 +19,39 @@ inline void gpuAssert(cudaError_t code, const char *file, int line, bool abort=t
    }
 }
 
-__device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_idx old_poly_ref, h_point a, h_point b, u_int8_t before_a, u_int8_t before_b ,int &insert_poly_offset, int &new_points_end_offset,bool a_is_corner, bool b_is_corner){
+__device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_idx old_poly_ref, h_point a, h_point b, u_int8_t before_a, u_int8_t before_b ,int &last_poly_offset, int &last_point_offset,bool a_is_corner, bool b_is_corner){
     
 #if DEBUG
     assert (old_poly_ref.get_len() <= 254);
-    printf("generating new polygons from polygone:\n");
+    printf("####################### generating new polygons from polygone: ###########################\n");
+    printf("is corner: %d, %d, last_point_offset=%u, last_poly_offset=%u\n", a_is_corner, b_is_corner, last_point_offset, last_poly_offset);
     print_poly(old_poly_ref, points);
+    assert(is_poly_healthy(old_poly_ref, points));
 #endif
     
-    // create one new polygones
-    
-    poly_idx &poly_idx_a = poly_idxs[insert_poly_offset++];    
+    // create one new polygones    
+    poly_idx &poly_idx_a = poly_idxs[++last_poly_offset];    
     poly_idx &poly_idx_b = old_poly_ref;
     
     
     //expand the available point memory space around the old polygon
     u_int32_t poly_b_start = poly_idx_b.get_start();
-    while(poly_b_start && !points[--poly_b_start].is_valid());
-    poly_b_start++;
+    if(poly_b_start){
+        while(!points[--poly_b_start].is_valid());
+        poly_b_start++;
+    }
 
     u_int32_t poly_b_end = old_poly_ref.get_start() + old_poly_ref.get_len();
     while(!points[poly_b_end].is_valid()){poly_b_end++;}
 
 
-    // calculate the length of the new polygons
-    u_int8_t len_a = (before_b - before_a) ? (before_b - before_a) + 2 : (old_poly_ref.get_len() + (before_b - before_a)) + 2;
-    u_int8_t len_b = old_poly_ref.get_len() - len_a + 2;
+    // calculate the length of the new polygons    
+    D(assert(before_a != before_b);)
+    u_int8_t len_a = (before_b - before_a) >= 0 ? (before_b - before_a) + 2 : (old_poly_ref.get_len() + (before_b - before_a)) + 2;
+    u_int8_t len_b = old_poly_ref.get_len() - len_a + 4;    
     len_a -= b_is_corner; // if b is a corner we don't need to add it
     len_b -= a_is_corner;
-
-    //assert(len_a == 4 && len_b == 4);
+    D(assert(len_a >2 && len_b > 2);)
     
     // make sure that the new polygon will fit in the old points memory    
     if (len_a + b_is_corner == 3){ // if the new poly is a triangle this means that the other poly_idx_b has more points than may be available in the old points memory
@@ -73,40 +76,38 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
 
 
     // initialize polygon a
-    poly_idx_a.set_start(new_points_end_offset);
-    points[new_points_end_offset++] = a;        
+    poly_idx_a.set_start(++last_point_offset);
+    points[last_point_offset] = a;
     poly_idx_a.set_len(len_a);
-    for(u_int8_t i = before_a + 1; ; i = (i+1)%old_poly_ref.get_len()){        
+    for(u_int8_t i = (before_a + 1)%old_poly_ref.get_len(); ; i = (i+1)%old_poly_ref.get_len()){        
         // copy the underlying points to the end
-        points[new_points_end_offset++] = points[old_poly_ref.get_start() + i];
+        points[++last_point_offset] = points[old_poly_ref.get_start() + i];
         
         // stop if we reached b
         if (i == before_b)
             break;
     }
     if(!b_is_corner) // if b is not a corner add it
-        points[new_points_end_offset++] = b;
-
+        points[++last_point_offset] = b;
     
     // initialize polygon b
-    int temp_start = new_points_end_offset;
-    points[new_points_end_offset++] = b;    
-    u_int32_t old_poly_start = old_poly_ref.get_start();
-    for(u_int8_t i = before_b + 1; ; i = (i+1)%old_poly_ref.get_len()){
+    int temp_start = ++last_point_offset;
+    points[last_point_offset] = b;
+    for(u_int8_t i = (before_b + 1)%old_poly_ref.get_len(); ; i = (i+1)%old_poly_ref.get_len()){
         // copy the underlying points to the end
-        points[old_poly_start++] = points[old_poly_ref.get_start() + i];        
+        points[++last_point_offset] = points[old_poly_ref.get_start() + i];        
         
         // stop if we reached a
         if (i == before_a)
             break;
     }
     if(!a_is_corner) // if a is not a corner add it
-        points[new_points_end_offset++] = a;
-
+        points[++last_point_offset] = a;
     
+
     //copy polygon b in the old location
     for(u_int8_t i = 0; i < len_b; i++){
-        points[poly_b_start + i] = points[temp_start + i];
+        points[old_poly_ref.get_start() + i] = points[temp_start + i];
     }
 
     
@@ -116,15 +117,26 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
     for(u_int8_t i = 0; remaining_points_start + i < old_poly_end; i++){        
         points[remaining_points_start + i].invalidate();
     }
-    new_points_end_offset-= len_b;
+    last_point_offset-= len_b;
 
     //overwrite old reference
     poly_idx_b.set_start(poly_b_start);
     poly_idx_b.set_len(len_b);
+
+#if DEBUG   
+    printf("finished with polygons:\n");
+    print_poly(poly_idx_a, points);
+    print_poly(poly_idx_b, points);
+    printf("total poly's: %u\n", last_poly_offset + 1);
+
+    assert(is_poly_healthy(poly_idx_a, points));
+    assert(is_poly_healthy(poly_idx_b, points));
+    printf("##########################################################################################\n");
+#endif
 }
 
 
-__device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* points, poly_idx* poly_idxs, u_int16_t layer_width, int &insert_poly_offset, int &new_points_end_offset){
+__device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* points, poly_idx* poly_idxs, u_int16_t layer_width, int &last_poly_offset, int &last_point_offset){
     u_int16_t len = poly_ref.get_len();
     u_int16_t a_idx = poly_ref.get_start();
     h_point intersect_pts[2];
@@ -143,8 +155,9 @@ __device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* p
         if (t != INFINITY){
             intersect_pts[intersect_count] = h_point_from(e(t));
             intersect_idx[intersect_count++] = i;            
-            if(intersect_count == 2){                
-                make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], insert_poly_offset, new_points_end_offset, is_corner[0], is_corner[1]);
+            if(intersect_count == 2){ 
+                D(printf("line: v=(%f,%f), b=(%f,%f) intersected edge.\n", cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y);)
+                make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], last_poly_offset, last_point_offset, is_corner[0], is_corner[1]);
                 return;
             }
         }
@@ -159,7 +172,8 @@ __device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* p
                 if(is_corner[0] && is_corner[1])
                     if(abs(intersect_idx[0] - intersect_idx[1]) == 1 || abs(intersect_idx[0] - intersect_idx[1]) == len - 1)
                         return;
-                make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], insert_poly_offset, new_points_end_offset, is_corner[0], is_corner[1]);
+                D(printf("line: v=(%f,%f), b=(%f,%f) intersected corner.\n", cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y);)
+                make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], last_poly_offset, last_point_offset, is_corner[0], is_corner[1]);
                 return;
             }
         }
@@ -172,12 +186,12 @@ __device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* p
 
 
 // recover from out of memory for points. Usually should never happen so this can be expensive TODO: insert_points_offset adjust
-__device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, int insert_points_offset){
+__device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, int last_point_offset){
     u_int32_t new_idx = 0;
     u_int32_t moved_distance;
     int32_t moved_block_start = -1, moved_block_end = -1;
-    for (int i = 0; i < insert_points_offset; i++){
-        if (points[i].is_valid() && i < insert_points_offset-1){
+    for (int i = 0; i < last_point_offset+1; i++){
+        if (points[i].is_valid() && i < last_point_offset){
             if(moved_block_start == -1) // if we are not in a block of moved points
                 moved_block_start = i;            
             points[new_idx++] = points[i];
@@ -193,7 +207,7 @@ __device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, int
             }
         }
     }
-    insert_points_offset -= moved_distance; //the last moved distance
+    last_point_offset -= moved_distance; //the last moved distance
 }
 
 // perform the cuts per batch of neurons and polygone. Saves the results in a new array. Sets unused points to INFINITY.
@@ -204,17 +218,17 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
     D(mainPrint("kernel start\n");)
     if(glob_idx >= bin_len) return;
     
-    int insert_poly_offset = new_poly_offsets[glob_idx]; // the index where new poly's are inserted
+    int last_poly_offset = new_poly_offsets[glob_idx]; // the index where new poly's are inserted
 
     extern __shared__ line shared_line_buffer[];
     int line_buffer_offset = line_offsets[threadIdx.x]; // the shared memory that belongs to this thread
     line* line_buffer = &shared_line_buffer[line_buffer_offset]; // intersecting lines
     D(mainPrint("Shared memory address: %p, offset: %u.", shared_line_buffer, line_buffer_offset);)
     
-    int insert_points_offset = points_offsets[glob_idx]; // offset for the insertion of new points
+    int last_point_offset = points_offsets[glob_idx] - 1; // pointer to the last point in the array
     
-    int cur_poly_offset = insert_poly_offset; // currently processed poly
-    poly_idxs[insert_poly_offset++] = poly_idxs[glob_idx]; // copy the polygon into coalescent memory
+    int cur_poly_offset = last_poly_offset; // currently processed poly
+    poly_idxs[last_poly_offset] = poly_idxs[glob_idx]; // copy the polygon into coalescent memory
     
     D(mainPrint("initialization complete\n");)
 
@@ -235,16 +249,16 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
     // perform the cuts
     for(u_int16_t cut_idx = 0; cut_idx < cut_count; cut_idx++){
         D(printf("------------------------------------------- cutting poly %u with line %u----------------------------\n",(unsigned int) cur_poly_offset, (unsigned int) cut_idx);)
-        cut_poly(poly_idxs[cur_poly_offset], line_buffer[cut_idx], points, poly_idxs, layer_width, insert_poly_offset, insert_points_offset);
+        cut_poly(poly_idxs[cur_poly_offset], line_buffer[cut_idx], points, poly_idxs, layer_width, last_poly_offset, last_point_offset);
         D(printf("------------------------------------------- ------------ -------------------------------------------\n");)
-        if(__any_sync(__activemask(), points_offsets[glob_idx+1] - insert_points_offset < poly_idxs[cur_poly_offset].get_len() + 4)){ //check if any thread in the warp could be running out of memory. This should rarely happen
+        if(__any_sync(__activemask(), points_offsets[glob_idx+1] - last_point_offset < poly_idxs[cur_poly_offset].get_len() + 5)){ //check if any thread in the warp could be running out of memory. This should rarely happen
             D(printf("recovering from out of memory\n");)
-            densify_points(poly_idxs, points, insert_points_offset);
+            densify_points(poly_idxs, points, last_point_offset);
         }
     }
 #if DEBUG
     printf("###########finished cutting poly with following polys###########\n\n");
-    for(uint pidx=0; pidx < insert_poly_offset; pidx++){
+    for(uint pidx=0; pidx <= last_poly_offset; pidx++){
         poly_idx to_print_pidx = poly_idxs[pidx + new_poly_offsets[glob_idx]];
         printf("poly %u: ", (unsigned int) pidx);
         print_poly(to_print_pidx, points);
@@ -253,7 +267,9 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
     printf("###############################################################\n");
 #endif
     cur_poly_offset++;// proceed to the next polygon
-    }while(cur_poly_offset < insert_poly_offset); // is there any next polygone?
+    }while(cur_poly_offset <= last_poly_offset); // is there any next polygone?
+
+    D(printf("finished with %u points and %u polys\n", last_point_offset + 1, last_poly_offset + 1);)
 };
 
 extern "C" void cut_polys(h_point* d_points, half* d_values, u_int32_t *d_new_point_offsets, poly_idx *d_poly_idxs, u_int32_t *d_new_poly_offsets, 
@@ -351,5 +367,12 @@ u_int16_t *intersection_counts, u_int32_t *d_bin_edge_offsets, u_int32_t bin_cou
     if (cudaStatus != cudaSuccess) {
         fprintf(stderr, "poly_cutting_kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));
     }
+    #if DEBUG
+    poly_idx host_poly_idxs[4];
+    gpuErrchk(cudaMemcpy(host_poly_idxs, d_poly_idxs, 4 * sizeof(poly_idx), cudaMemcpyDeviceToHost));
+    for(int i = 0; i < 4; i++){
+        printf("poly %d: start=%u, len=%u\n", i, host_poly_idxs[i].get_start(), host_poly_idxs[i].get_len());
+    }
+    #endif
     D(printf("finished poly cutting\n");)
 }

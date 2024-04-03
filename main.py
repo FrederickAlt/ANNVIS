@@ -1,6 +1,8 @@
 import torch
 import ctypes
 from math import ceil
+import matplotlib.pyplot as plt
+import numpy as np
 
 BATCH_SIZE = 8
 DEBUG = True
@@ -39,7 +41,7 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
 
     dbg_print("calculating new poly offsets")
     poly_upper_bounds = torch.empty(len(intersection_counts) + 1, dtype=torch.int32) 
-    poly_upper_bounds[1:] = (intersection_counts**2 + intersection_counts + 2)/2 # worst case scenario for new poly's
+    poly_upper_bounds[1:] = (intersection_counts**2 + intersection_counts)/2 # worst case scenario for new poly's
     poly_upper_bounds[0] = 0
     new_poly_offsets = torch.cumsum(poly_upper_bounds, dim=0, dtype=torch.int32) # calculate the offset where new poly's are insterted by each thread
 
@@ -60,11 +62,8 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     new_points[:len(points)] = points # copy over the old points
 
     bin_count= len(bin_edge_offsets) - 1
+    
 
-    # make sure the arrays are contiguous
-    points = points.contiguous()
-    # dim_order = _infer_layout(points)
-    # dbg_print("points dim order: ", dim_order)
     values = values.contiguous()
     # dim_order = _infer_layout(values)
     # dbg_print("values dim order: ", dim_order)
@@ -95,7 +94,7 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     dbg_print(intersection_counts)
     dbg_print("binned as follows:")
     dbg_print(bin_edge_offsets)
-    d_points = ctypes.c_void_p(points.data_ptr())
+    d_new_points = ctypes.c_void_p(new_points.data_ptr())
     d_values = ctypes.c_void_p(values.data_ptr())
     d_new_point_offsets = ctypes.c_void_p(new_point_offsets.data_ptr())
     d_new_poly_idxs = ctypes.c_void_p(new_poly_idxs.data_ptr())
@@ -104,18 +103,18 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     h_intersection_counts_p = ctypes.c_void_p(h_intersection_counts.data_ptr())
     d_bin_edge_offsets = ctypes.c_void_p(bin_edge_offsets.data_ptr())    
     dbg_print("begin cutting polygons")     
-    c_cutting_kernel(d_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, h_intersection_counts_p, 
+    c_cutting_kernel(d_new_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, h_intersection_counts_p, 
                      d_bin_edge_offsets, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE)
 
     dbg_print("removing empty poly's")
-    poly_idxs = new_poly_idxs[~(new_poly_idxs ^ 0xFFFFFFFF)] # remove the empty poly's
-    del new_poly_idxs
-
-
+    poly_idxs = new_poly_idxs[new_poly_idxs!=-1] # remove the empty poly's
+    
     dbg_print("removing empty points")
-    points = new_points[~new_points.isnan()] # remove the empty points
-    del new_points
+    points = new_points[~new_points.isnan().any(dim=1)] # remove the empty points
 
+    dbg_print("done cutting")
+    return points, poly_idxs
+    
 
 
 def dbg_print(*args, **kwargs):
@@ -188,9 +187,9 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
     # generate polys
     for h in range(hidden_layer_count):
         dbg_print(f"---------------------starting with layer {h+1}----------------------")        
-        more_lines = False        
+        more_lines = True        
         
-        while not more_lines:
+        while more_lines:
             dbg_print("evaluating points")            
             values = net[:1 + h*2](points.to(torch.float32)).to(torch.float16)
             layer_width = values.shape[1]
@@ -200,8 +199,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             intersection_counts = torch.zeros(len(poly_idxs), dtype=torch.int16)
             intersect_counter(poly_idxs, values, intersection_counts, layer_width)
 
-            if max(intersection_counts) > BATCH_SIZE:
-                more_lines = True # need to loop again
+            if max(intersection_counts) > BATCH_SIZE:                
                 intersection_counts[intersection_counts>BATCH_SIZE] = BATCH_SIZE
                 dbg_print(f"batchsize exceeded, truncating intersection_counts to {BATCH_SIZE}")
             else:
@@ -220,7 +218,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             
 
             dbg_print("cutting polygone")                 
-            cutting_kernel( points, 
+            points, poly_idxs = cutting_kernel( points, 
                             values, 
                             poly_idxs,
                             intersection_counts,
@@ -229,6 +227,18 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
 
 
     torch.set_grad_enabled(True)
+    return points.cpu().numpy(), poly_idxs.cpu().numpy()
+    
+
+#draws the corners and edges of a polygon
+def draw_polygon(points,poly,ax):
+    start = _get_start(poly)
+    length = _get_len(poly)
+    for i in range(length):
+        p1 = points[start + i]
+        p2 = points[start + (i+1)%length]
+        ax.plot([p1[0],p2[0]],[p1[1],p2[1]], color='black')
+
 
 if __name__ == "__main__":
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -245,10 +255,7 @@ if __name__ == "__main__":
         w[0] = torch.tensor([[1.0, 0.0]])
         w[1] = torch.tensor([[0.0, 1.0]])
         b[...] = torch.tensor([-0.5, -0.5])
-
-        import matplotlib.pyplot as plt
-        import numpy as np
-
+       
         x = np.linspace(0, 1, 100)
         y = np.linspace(0, 1, 100)
         X, Y = np.meshgrid(x, y)
@@ -259,6 +266,11 @@ if __name__ == "__main__":
                 Z[i, j] = (net[:2](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()
 
         plt.contourf(X, Y, Z, levels=100)
-        plt.show()
+        # plt.show()
+    
+    points, poly_idx = generate_polys(net, 0, 1, 0, 1)
+    fig,ax = plt.subplots()
+    for poly in poly_idx:
+        draw_polygon(points, poly, ax)
+    plt.show()
 
-    generate_polys(net, 0, 1, 0, 1)

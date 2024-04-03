@@ -72,12 +72,14 @@ struct point{
 };
 
 // for saving
-struct h_point{    
+struct h_point{
+    private:
     half x;
     half y;    
 
+    public:
     __device__ bool is_valid(){
-        return (((u_int16_t) y) << 16 | (u_int16_t) x) != 0xFFFFFFFF;
+        return !isnan(__half2float(x)) || !isnan(__half2float(y));
     }
 
     __device__ inline void invalidate(){
@@ -92,6 +94,14 @@ struct h_point{
     __device__ inline float get_y(){
         return __half2float(y);
     }
+
+    __device__ inline void set_x(float x){
+        this->x = __float2half(x);
+    }
+
+    __device__ inline void set_y(float y){
+        this->y = __float2half(y);
+    }
 };
 
 struct edge{
@@ -102,8 +112,8 @@ struct edge{
     public:
     __device__ inline point operator()(const float& other){
         point p;
-        p.x = __half2float(b.x) + __half2float(v.x) * other;
-        p.y = __half2float(b.y) + __half2float(v.y) * other;
+        p.x = b.get_x() + v.get_x() * other;
+        p.y = b.get_y() + v.get_y() * other;
         return p;
     };
 
@@ -112,21 +122,21 @@ struct edge{
     }
 
     __device__ inline void set_v(point v){
-        this->v.x = __float2half(v.x);
-        this->v.y = __float2half(v.y);
+        this->v.set_x(v.x);
+        this->v.set_y(v.y);
     }
 
     __device__ inline point get_b(){
         point p;
-        p.x = __half2float(b.x);
-        p.y = __half2float(b.y);
+        p.x = b.get_x();
+        p.y = b.get_y();
         return p;
     }
 
     __device__ inline point get_v(){
         point p;
-        p.x = __half2float(v.x);
-        p.y = __half2float(v.y);
+        p.x = v.get_x();
+        p.y = v.get_y();
         return p;
     }
 };
@@ -140,20 +150,20 @@ struct line{
     public:
     __device__ inline void set_n(point n){
         D(assert(fabs(n.x * n.x + n.y * n.y - 1) < 0.0001);)
-        this->n.x = __float2half(n.x);
-        this->n.y = __float2half(n.y);
+        this->n.set_x(n.x);
+        this->n.set_y(n.y);
     }
 
     __device__ inline void set_n(float x, float y){
         D(assert(fabs(x * x + y * y - 1) < 0.0001);)
-        this->n.x = __float2half(x);
-        this->n.y = __float2half(y);
+        this->n.set_x(x);
+        this->n.set_y(y);
     }
 
     __device__ inline point get_v(){
         point p;
-        p.x = __half2float(n.y);
-        p.y = -__half2float(n.x);
+        p.x = n.get_y();
+        p.y = -n.get_x();
         return p;
     }
 
@@ -202,14 +212,14 @@ struct poly_idx{
 
 __device__ inline point point_from(h_point h){
     point p;
-    p.x = __half2float(h.x);
-    p.y = __half2float(h.y);
+    p.x = h.get_x();
+    p.y = h.get_y();
     return p;
 }
 
 __device__ inline h_point h_point_from(point p){
     h_point h;
-    h.x = __float2half(p.x);
-    h.y = __float2half(p.y);
+    h.set_x(p.x);
+    h.set_y(p.y);
     return h;
 }
