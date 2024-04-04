@@ -48,8 +48,9 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
 
     dbg_print("calculating new points offsets")
     points_upper_bounds = poly_upper_bounds * 4 # each time a new poly is created, 4 points can be added
-    points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory
-    points_upper_bounds += _get_len(poly_idxs) # add the new points to the old ones since we copy them over
+    points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory to not relocate the points if there are gaps
+    points_upper_bounds[1:] += _get_len(poly_idxs) # add the new points to the old ones since we copy them over
+    points_upper_bounds[0] = len(points) # upper bound to the existing points
     new_point_offsets = torch.cumsum(points_upper_bounds,dim=0,dtype=torch.int32) # calculate the offset where new points are inserted by each thread
 
 
@@ -62,7 +63,6 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     new_points[:len(points)] = points # copy over the old points
 
     bin_count= len(bin_edge_offsets) - 1
-    
 
     values = values.contiguous()
     # dim_order = _infer_layout(values)
@@ -242,10 +242,13 @@ def draw_polygon(points,poly,ax):
 
 if __name__ == "__main__":
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.manual_seed(2)
     net = torch.nn.Sequential(
         torch.nn.Linear(2, 2),
         torch.nn.ReLU(),
-        torch.nn.Linear(2, 1)
+        torch.nn.Linear(2, 8),
+        torch.nn.ReLU(),
+        torch.nn.Linear(8, 1)
     ).to(device)
 
     w = net[0].weight
@@ -263,10 +266,11 @@ if __name__ == "__main__":
 
         for i in range(100):
             for j in range(100):
-                Z[i, j] = (net[:2](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()
+                Z[i, j] = (net[:2](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()\
+                        + (net[:4](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()
 
         plt.contourf(X, Y, Z, levels=100)
-        # plt.show()
+        plt.show()
     
     points, poly_idx = generate_polys(net, 0, 1, 0, 1)
     fig,ax = plt.subplots()

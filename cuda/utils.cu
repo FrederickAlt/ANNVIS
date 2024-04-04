@@ -16,16 +16,20 @@
 
 #define mainPrint(...) if(threadIdx.x == 0 && blockIdx.x == 0) printf(__VA_ARGS__)
 
+__device__ void print_poly(poly_idx &poly_ref, h_point* points);
+
 // check if a neuron evaluates to zero on a given polygone
 __device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, u_int16_t layer_width, u_int16_t l_idx){
     float max, min;
     // D(printf("poly_idx: start=%u, len=%u\n", poly_idx.get_start(), poly_idx.get_len());)
     // D(printf("l_idx: %u\n", l_idx);)
-    max = min = __half2float(values[poly_idx.get_start()]);
+    int val_index = IDX(poly_idx.get_start(), l_idx, layer_width);
+    max = min = __half2float(values[val_index]);
     for (u_int16_t i = 1; i < poly_idx.get_len(); i++){
-        int val_index = IDX(poly_idx.get_start() + i, l_idx, layer_width);
-        // D(printf("val_index: %d, %u -> %d\n", i, l_idx, val_index));
+        val_index = IDX(poly_idx.get_start() + i, l_idx, layer_width);
         float val = __half2float(values[val_index]); // float allows comparisons
+        //D(printf("thr=%u, i=%u found value: %f\n",threadIdx.x + blockIdx.x * blockDim.x, i,val);)
+        //D(printf("val_index: %d, %u -> %f\n", poly_idx.get_start()+i, l_idx, val));
         if (val > max){
             max = val;
         }
@@ -33,6 +37,7 @@ __device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, u_int1
             min = val;
         }
     }
+    //D(printf("thr=%u min,max: %f,%f\n",threadIdx.x + blockIdx.x * blockDim.x, min,max);)
     return (min <= -EPSILON && max >= EPSILON);
 }
 
@@ -67,8 +72,15 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
     float v2 = a_val * b.x - a.x * b_val;
     float norm = sqrt(v1*v1 + v2*v2);
 
-    D(assert(norm > EPSILON);) //if this happens, the polygone is constant and should have been elliminated before
-    
+#if DEBUG
+    if(norm <= EPSILON){
+        printf("norm: %f\n", norm);
+        for(int i = 0; i < len; i++){
+            printf("value[%u]: %f\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]));
+        }        
+    }
+    assert(norm > EPSILON); //if this happens, the polygone is constant and should have been elliminated before
+#endif
     float mu = v1 * z.x + v2 * z.y - z_val;
 
     v1/=norm;

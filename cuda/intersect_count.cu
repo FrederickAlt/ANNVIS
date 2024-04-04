@@ -11,8 +11,9 @@ __global__ void calc_poly_intersection_count_kernel(poly_idx* poly_idxs, half* v
     u_int16_t &intersection_count = intersection_counts[glob_idx];
     
     for(u_int16_t l_idx = 0; l_idx < layer_width; l_idx++){        
+        D(printf("next line\n");)
         if (evaluates_to_zero(poly_ref, values,layer_width, l_idx)){
-            D(printf("#%d = %d\n", intersection_count, l_idx);)
+            D(printf("polyidx %u, intersection %u = %u\n",glob_idx, intersection_count, l_idx);)
             intersection_count++;
             if (intersection_count == batchsize){
                 break;

@@ -225,7 +225,7 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
     line* line_buffer = &shared_line_buffer[line_buffer_offset]; // intersecting lines
     D(mainPrint("Shared memory address: %p, offset: %u.", shared_line_buffer, line_buffer_offset);)
     
-    int last_point_offset = points_offsets[glob_idx] - 1; // pointer to the last point in the array
+    int last_point_offset = points_offsets[glob_idx] - 1; // pointer to the last point in the point buffer for this thread
     
     int cur_poly_offset = last_poly_offset; // currently processed poly
     poly_idxs[last_poly_offset] = poly_idxs[glob_idx]; // copy the polygon into coalescent memory
@@ -354,11 +354,7 @@ u_int16_t *intersection_counts, u_int32_t *d_bin_edge_offsets, u_int32_t bin_cou
 
         gpuErrchk(cudaFreeAsync(d_line_offsets, stream));
     }
-
-    // wait for all kernels to finish
-    cudaStreamSynchronize(stream);
-    cudaStreamDestroy(stream);
-
+    
     // cleanup    
     delete[] bin_edge_offsets;
 
