@@ -50,28 +50,33 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
     u_int8_t stepsize = len / 3;
     u_int16_t x_idx = poly_ref.get_start();
     u_int16_t y_idx = poly_ref.get_start() + stepsize;
-    u_int16_t z_idx = poly_ref.get_start() + 2*stepsize;
+    u_int16_t z_idx = poly_ref.get_start() + 2*stepsize;    
 
     // get the points to interpolate between for the linear map TODO load the points in shared memory and then load all values for this points
     point x = point_from(points[x_idx]);
     point y = point_from(points[y_idx]);
     point z = point_from(points[z_idx]);
+    D(CUDA_PRINTF("x: (%f, %f), y: (%f, %f), z: (%f, %f)\n", x.x, x.y, y.x, y.y, z.x, z.y);)
 
-    float x_val = values[x_idx * layer_width + l_idx];
-    float y_val = values[y_idx * layer_width + l_idx];
-    float z_val = values[z_idx * layer_width + l_idx];
+    float x_val = __half2float(values[x_idx * layer_width + l_idx]);
+    float y_val = __half2float(values[y_idx * layer_width + l_idx]);
+    float z_val = __half2float(values[z_idx * layer_width + l_idx]);
+    D(CUDA_PRINTF("x_val: %f, y_val: %f, z_val: %f\n", x_val, y_val, z_val);)
 
     // elliminate the constant param of the linear map
     point a = z - x;
     point b = z - y;
+    D(CUDA_PRINTF("a: (%f, %f), b: (%f, %f)\n", a.x, a.y, b.x, b.y);)
 
     float a_val = z_val - x_val;
     float b_val = z_val - y_val;
+    D(CUDA_PRINTF("a_val: %f, b_val: %f\n", a_val, b_val);)
 
     // find the 0 level set of the plane spanned by a, b, c
     float v1 = a.y * b_val - a_val * b.y;
     float v2 = a_val * b.x - a.x * b_val;
     float norm = sqrt(v1*v1 + v2*v2);
+    D(CUDA_PRINTF("v1: %f, v2: %f, norm: %f\n", v1, v2, norm);)
 
 #if DEBUG
     if(norm <= EPSILON){
@@ -83,10 +88,12 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
     assert(norm > EPSILON); //if this happens, the polygone is constant and should have been elliminated before
 #endif
     float mu = v1 * z.x + v2 * z.y - z_val;
+    D(CUDA_PRINTF("mu: %f\n", mu);)
 
     v1/=norm;
     v2/=norm;
     mu/=norm;
+    D(CUDA_PRINTF("normed - v1: %f, v2: %f, mu: %f\n", v1, v2, mu);)
 
     l.set_n(v1, v2);
     l.set_mu(mu); 
