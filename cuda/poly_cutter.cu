@@ -180,7 +180,8 @@ __device__ inline void cut_poly(poly_idx poly_ref, line cutting_line, h_point* p
         else
             D(printf("edge v=(%f,%f), b=(%f,%f) not intersected by: v=(%f,%f), b=(%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y);)
     }
-    printf("WARNING: no intersection found. Only happens for single corner intersections.\n");
+    
+    printf("no intersection found. Only happens for single corner intersections.\n");
     //assert(false); // should not happen
 }
 
@@ -223,7 +224,6 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
     extern __shared__ line shared_line_buffer[];
     int line_buffer_offset = line_offsets[threadIdx.x]; // the shared memory that belongs to this thread
     line* line_buffer = &shared_line_buffer[line_buffer_offset]; // intersecting lines
-    D(mainPrint("Shared memory address: %p, offset: %u.", shared_line_buffer, line_buffer_offset);)
     
     int last_point_offset = points_offsets[glob_idx] - 1; // pointer to the last point in the point buffer for this thread
     
@@ -354,7 +354,7 @@ u_int16_t *intersection_counts, u_int32_t *d_bin_edge_offsets, u_int32_t bin_cou
 
         gpuErrchk(cudaFreeAsync(d_line_offsets, stream));
     }
-    
+
     // cleanup    
     delete[] bin_edge_offsets;
 

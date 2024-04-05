@@ -146,7 +146,7 @@ def _balance_blocks(poly_idxs, intersection_counts):
     
 
     #make one 0-bin
-    mask = poly_idxs == 0
+    mask = intersection_counts == 0
     total = torch.sum(mask)
     result[:total] = poly_idxs[mask]
     edges_idx[0] = total
