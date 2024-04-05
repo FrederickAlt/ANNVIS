@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #define IDX(i, j, stride) ((i)* (stride) + (j)) // column major indexing for device arrays
+#define CUDA_PRINTF(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
 
 #ifndef EPSILON
 #define EPSILON 0.001
@@ -74,9 +75,9 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
 
 #if DEBUG
     if(norm <= EPSILON){
-        printf("norm: %f\n", norm);
+        CUDA_PRINTF("norm: %f\n", norm);
         for(int i = 0; i < len; i++){
-            printf("value[%u]: %f\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]));
+            CUDA_PRINTF("value[%u]: %f\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]));
         }        
     }
     assert(norm > EPSILON); //if this happens, the polygone is constant and should have been elliminated before
@@ -85,11 +86,11 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
 
     v1/=norm;
     v2/=norm;
+    mu/=norm;
 
     l.set_n(v1, v2);
-    l.set_mu(mu);    
+    l.set_mu(mu); 
 
-    D(printf("line: v=(%f, %f), mu=(%f)\n", l.get_v().x, l.get_v().y, l.get_mu());)
     return l;
 }
 
@@ -130,9 +131,9 @@ __device__ inline edge line_from_points(point src, point dest){
 
 #if DEBUG
 __device__ void print_poly(poly_idx &poly_ref, h_point* points){
-    printf("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
+    CUDA_PRINTF("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
-        printf("point %u: (%f, %f)\n", i, points[poly_ref.get_start() + i].get_x(), points[poly_ref.get_start() + i].get_y());
+        CUDA_PRINTF("point %u: (%f, %f)\n", i, points[poly_ref.get_start() + i].get_x(), points[poly_ref.get_start() + i].get_y());
     }
     printf("\n");
 }
@@ -141,8 +142,8 @@ __device__ bool is_poly_healthy(poly_idx poly_ref, h_point* points){
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
         h_point p = points[poly_ref.get_start() + i];
         if(!p.is_valid()){
-            printf("point %u is invalid\n", i);
-            printf("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
+            CUDA_PRINTF("point %u is invalid\n", i);
+            CUDA_PRINTF("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
             return false;
         }
     }

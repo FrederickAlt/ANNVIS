@@ -19,7 +19,7 @@ extern "C" {void cuda_sum(float *a, float *b, float *c, size_t size)
 
     cudaError_t error = cudaGetLastError();
     if (error != cudaSuccess) 
-        printf("CUDA error: %s\n", cudaGetErrorString(error));
+       CUDA_PRINTF("CUDA error: %s\n", cudaGetErrorString(error));
             
 }
 }

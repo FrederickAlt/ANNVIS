@@ -36,21 +36,25 @@ def _infer_layout(tensor):
 
     return sorted_dims[::-1]
 
-
+# intersection count starts at first cut poly
+# new_poly_offsets is always 0 in the first (0 offset for the first), then one upper bound for each poly
+#
 def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offsets, layer_width):
+
+    zero_offset = bin_edge_offsets[0] #the index of the first cut polygon
 
     dbg_print("calculating new poly offsets")
     poly_upper_bounds = torch.empty(len(intersection_counts) + 1, dtype=torch.int32) 
     poly_upper_bounds[1:] = (intersection_counts**2 + intersection_counts)/2 # worst case scenario for new poly's
-    poly_upper_bounds[0] = 0
+    poly_upper_bounds[0] = len(poly_idxs) # start the first offset after the old poly's
     new_poly_offsets = torch.cumsum(poly_upper_bounds, dim=0, dtype=torch.int32) # calculate the offset where new poly's are insterted by each thread
 
 
     dbg_print("calculating new points offsets")
     points_upper_bounds = poly_upper_bounds * 4 # each time a new poly is created, 4 points can be added
     points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory to not relocate the points if there are gaps
-    points_upper_bounds[1:] += _get_len(poly_idxs) # add the new points to the old ones since we copy them over
-    points_upper_bounds[0] = len(points) # upper bound to the existing points
+    points_upper_bounds[1:] += _get_len(poly_idxs[zero_offset:]) # add the new points to the old ones since we copy them over
+    points_upper_bounds[0] = len(points) # leave space for the existing points
     new_point_offsets = torch.cumsum(points_upper_bounds,dim=0,dtype=torch.int32) # calculate the offset where new points are inserted by each thread
 
 
@@ -223,7 +227,12 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
                             poly_idxs,
                             intersection_counts,
                             bin_edge_offsets,
-                            layer_width)            
+                            layer_width)     
+
+            fig,ax = plt.subplots()
+            for poly in poly_idxs:
+                draw_polygon(points.cpu().numpy(), poly.cpu().numpy(), ax)
+            plt.show()       
 
 
     torch.set_grad_enabled(True)
@@ -272,9 +281,5 @@ if __name__ == "__main__":
         plt.contourf(X, Y, Z, levels=100)
         plt.show()
     
-    points, poly_idx = generate_polys(net, 0, 1, 0, 1)
-    fig,ax = plt.subplots()
-    for poly in poly_idx:
-        draw_polygon(points, poly, ax)
-    plt.show()
+    points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
 
