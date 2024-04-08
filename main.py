@@ -47,7 +47,7 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
 
     dbg_print("calculating new poly offsets")
     poly_upper_bounds = torch.empty(len(intersection_counts) + 1, dtype=torch.int32) 
-    poly_upper_bounds[1:] = (intersection_counts**2 + intersection_counts)/2 + 1 # worst case scenario for new poly's
+    poly_upper_bounds[1:] = ((intersection_counts+1)**2 + (intersection_counts+1))/2 + 1 # worst case scenario for new poly's
     poly_upper_bounds[0] = len(poly_idxs) # start the first offset after the old poly's
     new_poly_offsets = torch.cumsum(poly_upper_bounds, dim=0, dtype=torch.int32) # calculate the offset where new poly's are insterted by each thread
 
