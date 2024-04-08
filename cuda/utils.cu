@@ -74,7 +74,7 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
 
     // find the 0 level set of the plane spanned by a, b, c
     float v1 = a.y * b_val - a_val * b.y;
-    float v2 = a_val * b.x - a.x * b_val;
+    float v2 = a_val * b.x - a.x * b_val;    
     float norm = sqrt(v1*v1 + v2*v2);
     D(CUDA_PRINTF("v1: %f, v2: %f, norm: %f\n", v1, v2, norm);)
 
@@ -87,7 +87,8 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
     }
     assert(norm > EPSILON); //if this happens, the polygone is constant and should have been elliminated before
 #endif
-    float mu = v1 * z.x + v2 * z.y - z_val;
+float d = a.y *b.x - a.x*b.y;
+    float mu = v1 * z.x + v2 * z.y - d * z_val;
     D(CUDA_PRINTF("mu: %f\n", mu);)
 
     v1/=norm;
@@ -103,10 +104,8 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
 
 // find corner intersection. Intersection iff d(p, l) < EPSILON
 __device__ inline u_int8_t find_point_intersection(point p, line l){
-    point v = l.get_v();
-    point b = l.get_b();
-    float d = fabs(fabs(p.dot(v.orth())) - b.norm());
-    return (d < EPSILON);
+    float d = l.get_n().dot(p) - l.get_mu();
+    return (fabs(d) < EPSILON);
 }
 
 // find the intersection of an edge with a line. INFINITY if the intersection is not in the polygon
@@ -122,8 +121,10 @@ __device__ inline float find_edge_intersection(edge e, line l){
         return INFINITY;
 
     float t = (v2.y * b.x - v2.x * b.y) / d;
+    //make t relative to the edge length
+    float norm = v1.norm();
 
-    if (t < EPSILON || t > 1 - EPSILON)
+    if (t < EPSILON/norm || t > 1 - EPSILON/norm)
         return INFINITY;
     return t;
 }
@@ -146,6 +147,10 @@ __device__ void print_poly(poly_idx &poly_ref, h_point* points){
 }
 
 __device__ bool is_poly_healthy(poly_idx poly_ref, h_point* points){
+    point previous;
+    //set vals to infinity
+    previous.x = INFINITY;
+    previous.y = INFINITY;
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
         h_point p = points[poly_ref.get_start() + i];
         if(!p.is_valid()){
@@ -153,6 +158,12 @@ __device__ bool is_poly_healthy(poly_idx poly_ref, h_point* points){
             CUDA_PRINTF("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
             return false;
         }
+        if(fabs((previous - point_from(p)).norm()) < EPSILON){
+            CUDA_PRINTF("point %u is equal to previous\n", i);
+            CUDA_PRINTF("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
+            return false;
+        }
+        previous = point_from(p);
     }
     return true;
 }

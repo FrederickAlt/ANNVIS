@@ -110,11 +110,17 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     c_cutting_kernel(d_new_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, h_intersection_counts_p, 
                      d_bin_edge_offsets, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE)
 
-    dbg_print("removing empty poly's")
+    dbg_print("removing empty poly's")    
     poly_idxs = new_poly_idxs[new_poly_idxs!=-1] # remove the empty poly's
     
     dbg_print("removing empty points")
-    points = new_points[~new_points.isnan().any(dim=1)] # remove the empty points
+    valid_points = ~new_points.isnan().any(dim=1)
+    points = new_points[valid_points]
+    index_mapping = valid_points.cumsum(0) - 1
+    old_start = _get_start(poly_idxs)
+    length = _get_len(poly_idxs)
+    new_start = index_mapping[old_start]
+    poly_idxs = _set_polygone(new_start, length)
 
     dbg_print("done cutting")
     return points, poly_idxs

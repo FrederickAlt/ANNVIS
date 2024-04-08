@@ -178,6 +178,10 @@ struct line{
     __device__ inline float get_mu(){
         return __half2float(mu);
     }
+    
+    __device__ inline point get_n(){
+        return point_from(n);
+    }
 };
 
 // supports 134 million polygones with at most 34 corners. Otherwise expand to 64 bit in future

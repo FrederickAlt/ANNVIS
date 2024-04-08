@@ -24,7 +24,7 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
 #if DEBUG
     assert (old_poly_ref.get_len() <= 254);
     CUDA_PRINTF("####################### generating new polygons from polygone: ###########################\n");
-    CUDA_PRINTF("is corner: %d, %d, last_point_offset=%u, last_poly_offset=%u\n", a_is_corner, b_is_corner, last_point_offset, last_poly_offset);
+    CUDA_PRINTF("a=(%f,%f), b=(%f,%f), before_a %u, before_b %u, is corner: %d, %d, last_point_offset=%u, last_poly_offset=%u\n", a.get_x(),a.get_y(), b.get_x(),b.get_y(), before_a,before_b, a_is_corner, b_is_corner, last_point_offset, last_poly_offset);
     print_poly(old_poly_ref, points);
     assert(is_poly_healthy(old_poly_ref, points));
 #endif
@@ -35,8 +35,8 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
     u_int32_t poly_b_end = old_poly_ref.get_start() + old_poly_ref.get_len(); //the first point behind the polygon
     while(!points[poly_b_end].is_valid()){poly_b_end++;}
     if(poly_b_start){ //make sure it is not the first point resulting in illegal memory access
-        while(!points[--poly_b_start].is_valid());
-        poly_b_start++;
+        while(!points[--poly_b_start].is_valid()); //find the first valid point
+        poly_b_start++; //move back to the first invalid point
     }    
 
 
@@ -112,7 +112,7 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
 
     //copy polygon b in the old location
     for(u_int8_t i = 0; i < len_b; i++){
-        points[old_poly_ref.get_start() + i] = points[temp_start + i];
+        points[poly_b_start + i] = points[temp_start + i];
     }
 
     
@@ -153,6 +153,7 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, h_point* 
     u_int16_t intersect_count = 0;
         
     for(u_int16_t i = 0; i < len; i++){
+        D(CUDA_PRINTF("intersect_count=%u\n", intersect_count);)
         point src = point_from(points[a_idx + i]); // where the line originates from
         point dest = point_from(points[a_idx + (i+1)%len]); // where it goes to
         edge e = line_from_points(src, dest);
@@ -163,8 +164,8 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, h_point* 
         if (t != INFINITY){
             intersect_pts[intersect_count] = h_point_from(e(t));
             intersect_idx[intersect_count++] = i;            
-            if(intersect_count == 2){ 
-                D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y);)
+            D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y);)
+            if(intersect_count == 2){                 
                 make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], last_poly_offset, last_point_offset, is_corner[0], is_corner[1]);
                 return;
             }
@@ -176,7 +177,7 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, h_point* 
             is_corner[intersect_count] = true;
             intersect_count++;
             if(intersect_count == 2){
-                D(CUDA_PRINTF("line: v=(%f,%f), b=(%f,%f) intersected corner (%f,%f).\n", cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].get_x(), intersect_pts[intersect_count].get_y());)
+                D(CUDA_PRINTF("line: v=(%f,%f), b=(%f,%f) intersected corner (%f,%f).\n", cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].get_x(), intersect_pts[intersect_count-1].get_y());)
                 // check that we don't add an existing line
                 if(is_corner[0] && is_corner[1])
                     if(abs(intersect_idx[0] - intersect_idx[1]) == 1 || abs(intersect_idx[0] - intersect_idx[1]) == len - 1)
@@ -238,6 +239,7 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
     D(CUDA_PRINTF("inserting points at %u and polys at %u\n", points_offsets[glob_idx], new_poly_offsets[glob_idx]);)
     u_int32_t last_poly_offset = new_poly_offsets[glob_idx]; // the index of the last polygon
     poly_idxs[last_poly_offset] = poly_idxs[glob_idx]; // copy the polygon into coalescent memory
+    poly_idxs[glob_idx].invalidate(); // invalidate the old polygon
     u_int32_t cur_poly_offset = last_poly_offset; // currently processed poly
     
     D(CUDA_PRINTF("generating lines\n");)
@@ -266,7 +268,7 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
             D(CUDA_PRINTF("recovering from out of memory\n");)
             densify_points(poly_idxs, points, last_point_offset);
 #if DEBUG
-            if(points_offsets[glob_idx+1] - last_point_offset >= poly_idxs[cur_poly_offset].get_len() + 5){
+            if(points_offsets[glob_idx+1] - last_point_offset < poly_idxs[cur_poly_offset].get_len() + 5){
                 CUDA_PRINTF("Thread ran out of memory and was unable to recover from it.");
                 asm("trap;");
             }
@@ -328,8 +330,7 @@ u_int16_t *intersection_counts, u_int32_t *d_bin_edge_offsets, u_int32_t bin_cou
     cudaStream_t stream;
     cudaStreamCreate(&stream);
     u_int32_t zero_poly_start = bin_edge_offsets[0];
-    for(int bin_idx=0; bin_idx < bin_count; bin_idx++){        
-        D(printf("preparing kernel execution\n");)
+    for(int bin_idx=0; bin_idx < bin_count; bin_idx++){
         u_int32_t bin_len = bin_edge_offsets[bin_idx+1] - bin_edge_offsets[bin_idx]; //total amount of polygons in the bin
         if (bin_len == 0){
             D(printf("bin is empty\n");)
