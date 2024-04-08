@@ -268,7 +268,7 @@ if __name__ == "__main__":
         pass
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    torch.manual_seed(3)
+    torch.manual_seed(6)
     net = torch.nn.Sequential(
         torch.nn.Linear(2, 2),
         torch.nn.ReLU(),
