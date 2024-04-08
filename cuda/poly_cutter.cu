@@ -268,6 +268,8 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
     for(u_int16_t cut_idx = 0; cut_idx < cut_count; cut_idx++){
         D(CUDA_PRINTF("------------------------------------------- cutting poly %u with line %u----------------------------\n",(unsigned int) cur_poly_offset, (unsigned int) cut_idx);)
         cut_poly(poly_idxs[cur_poly_offset], line_buffer[cut_idx], points, poly_idxs, layer_width, last_poly_offset, last_point_offset);
+        D(CUDA_PRINTF("last_poly_offset=%u\n", last_poly_offset);)
+        D(assert(last_poly_offset < new_poly_offsets[glob_idx+1]));
         D(CUDA_PRINTF("------------------------------------------- ------------ -------------------------------------------\n");)
         if(__any_sync(__activemask(), points_offsets[glob_idx+1] - last_point_offset < poly_idxs[cur_poly_offset].get_len() + 5)){ //check if any thread in the warp could be running out of memory. This should rarely happen
             D(CUDA_PRINTF("recovering from out of memory\n");)

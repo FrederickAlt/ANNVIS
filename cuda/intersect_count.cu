@@ -10,7 +10,6 @@ __global__ void calc_poly_intersection_count_kernel(poly_idx* poly_idxs, half* v
     if (glob_idx >= poly_count) return;
     poly_idx &poly_ref = poly_idxs[glob_idx];
     u_int16_t &intersection_count = intersection_counts[glob_idx];
-    D(CUDA_PRINTF("calculating intersections for polygon %d\n", glob_idx, *(int*) &poly_ref));
     
     for(u_int16_t l_idx = 0; l_idx < layer_width; l_idx++){        
         D(printf("next line\n");)
