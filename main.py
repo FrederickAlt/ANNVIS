@@ -3,6 +3,7 @@ import ctypes
 from math import ceil
 import matplotlib.pyplot as plt
 import numpy as np
+import sys
 
 BATCH_SIZE = 8
 DEBUG = True
@@ -56,7 +57,7 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     dbg_print("calculating new points offsets")
     points_upper_bounds = poly_upper_bounds * 4 # each time a new poly is created, 4 points can be added
     points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory to not relocate the points if there are gaps
-    points_upper_bounds[1:] += _get_len(poly_idxs[zero_offset:]) # add the new points to the old ones since we copy them over
+    points_upper_bounds[1:] += _get_len(poly_idxs[zero_offset:])+34 # add the new points to the old ones since we copy them over plus temp space
     points_upper_bounds[0] = len(points) # leave space for the existing points
     new_point_offsets = torch.cumsum(points_upper_bounds,dim=0,dtype=torch.int32) # calculate the offset where new points are inserted by each thread
 
@@ -260,8 +261,16 @@ def draw_polygon(points,poly,ax):
 
 
 if __name__ == "__main__":
+
+    try:
+        if sys.argv[1] == "--silent":
+            silent = True
+            plt.show = lambda: None
+    except:
+        pass
+
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    torch.manual_seed(2)
+    torch.manual_seed(3)
     net = torch.nn.Sequential(
         torch.nn.Linear(2, 2),
         torch.nn.ReLU(),

@@ -1,13 +1,14 @@
 #pragma once
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
+#include <stdio.h>
 #if DEBUG
 #include <cassert>
 #define D(x) x
 #else
 #define D(x)
 #endif
-
+#define CUDA_PRINTF(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
 
 struct point;
 struct h_point;
