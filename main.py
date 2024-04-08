@@ -55,6 +55,7 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     dbg_print("calculating new points offsets")
     points_upper_bounds = poly_upper_bounds * 4 # each time a new poly is created, 4 points can be added
     points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory to not relocate the points if there are gaps
+    #TODO make this tight to check for bugs. Then relax it later
     points_upper_bounds[1:] += _get_len(poly_idxs[zero_offset:])+34 # add the new points to the old ones since we copy them over plus temp space
     points_upper_bounds[0] = len(points) # leave space for the existing points
     new_point_offsets = torch.cumsum(points_upper_bounds,dim=0,dtype=torch.int32) # calculate the offset where new points are inserted by each thread
