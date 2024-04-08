@@ -125,15 +125,11 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
     last_point_offset-= len_b;
 
     //overwrite old reference
-    D(CUDA_PRINTF("poly_idx_a: start=%u, len=%u\n", poly_idx_a.get_start(), poly_idx_a.get_len());)
-    D(CUDA_PRINTF("setting poly_idx_b: start=%u, len=%u\n", poly_b_start, len_b);)
     poly_idx_b.set_start(poly_b_start);
     poly_idx_b.set_len(len_b);
-    D(CUDA_PRINTF("poly_idx_a: start=%u, len=%u\n", poly_idx_a.get_start(), poly_idx_a.get_len());)
 
 #if DEBUG   
     u_int32_t cur_poly_index = &old_poly_ref - poly_idxs;
-    CUDA_PRINTF("adjusted=%u, inserted=%u\n", cur_poly_index, last_poly_offset);
     CUDA_PRINTF("finished with polygons:\n");
     
     print_poly(poly_idx_a, points);
