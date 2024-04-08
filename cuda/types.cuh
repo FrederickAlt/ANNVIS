@@ -212,6 +212,11 @@ struct poly_idx{
         start = 0xFFFFFFFF;
         len = 0xFF;
     }
+
+    __device__ inline u_int32_t get_idx(u_int8_t i){
+        D(assert(i < get_len());)
+        return start + i;
+    }
 };
 
 __device__ inline point point_from(h_point h){

@@ -36,6 +36,9 @@ def _infer_layout(tensor):
 
     return sorted_dims[::-1]
 
+if DEBUG:
+    lib = ctypes.CDLL('./libdumpgpu.so')
+
 # intersection count starts at first cut poly
 # new_poly_offsets is always 0 in the first (0 offset for the first), then one upper bound for each poly
 #
@@ -111,12 +114,12 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
                      d_bin_edge_offsets, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE)
 
     dbg_print("removing empty poly's")    
-    poly_idxs = new_poly_idxs[new_poly_idxs!=-1] # remove the empty poly's
+    poly_idxs = new_poly_idxs[new_poly_idxs!=-1].contiguous() # remove the empty poly's
     
     dbg_print("removing empty points")
     valid_points = ~new_points.isnan().any(dim=1)
-    points = new_points[valid_points]
-    index_mapping = valid_points.cumsum(0) - 1
+    points = new_points[valid_points].contiguous()
+    index_mapping = valid_points.cumsum(0,dtype=torch.int32) - 1
     old_start = _get_start(poly_idxs)
     length = _get_len(poly_idxs)
     new_start = index_mapping[old_start]
@@ -205,11 +208,12 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             layer_width = values.shape[1]
 
 
-            dbg_print("calculating intersections")
+            dbg_print("calculating intersections of")
+            dbg_print("poly_idxs {}".format( poly_idxs))
             intersection_counts = torch.zeros(len(poly_idxs), dtype=torch.int16)
             intersect_counter(poly_idxs, values, intersection_counts, layer_width)
 
-            if max(intersection_counts) > BATCH_SIZE:                
+            if max(intersection_counts) > BATCH_SIZE:
                 intersection_counts[intersection_counts>BATCH_SIZE] = BATCH_SIZE
                 dbg_print(f"batchsize exceeded, truncating intersection_counts to {BATCH_SIZE}")
             else:
