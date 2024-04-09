@@ -88,9 +88,6 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     intersection_counts = intersection_counts.contiguous()
     # dim_order = _infer_layout(intersection_counts)
     # dbg_print("intersection_counts dim order: ", dim_order)
-    h_intersection_counts = intersection_counts.cpu()
-    # dim_order = _infer_layout(h_intersection_counts)
-    # dbg_print("h_intersection_counts dim order: ", dim_order)
     bin_edge_offsets = bin_edge_offsets.contiguous()    
     # dim_order = _infer_layout(bin_edge_offsets)
     # dbg_print("bin_edge_offsets dim order: ", dim_order)
@@ -106,10 +103,9 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     d_new_poly_idxs = ctypes.c_void_p(new_poly_idxs.data_ptr())
     d_new_poly_offsets = ctypes.c_void_p(new_poly_offsets.data_ptr())
     
-    h_intersection_counts_p = ctypes.c_void_p(h_intersection_counts.data_ptr())
     d_bin_edge_offsets = ctypes.c_void_p(bin_edge_offsets.data_ptr())    
     dbg_print("begin cutting polygons")     
-    c_cutting_kernel(d_new_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, h_intersection_counts_p, 
+    c_cutting_kernel(d_new_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, 
                      d_bin_edge_offsets, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE)
 
     dbg_print("removing empty poly's")    
@@ -264,8 +260,8 @@ if __name__ == "__main__":
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     
-    for i in range(100):
-        torch.manual_seed(i)
+    for i in range(10):
+        torch.manual_seed(i+6)
         net = torch.nn.Sequential(
             torch.nn.Linear(2, 2),
             torch.nn.ReLU(),

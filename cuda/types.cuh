@@ -149,6 +149,15 @@ struct line{
     half mu;
 
     public:
+    // evaluates <n,p> - mu
+    __device__ inline float operator()(point p){
+        return n.get_x() * p.x + n.get_y() * p.y - get_mu();
+    }
+
+    __device__ inline float operator()(h_point p){
+        return n.get_x() * p.get_x() + n.get_y() * p.get_y() - get_mu();
+    }
+
     __device__ inline void set_n(point n){
         D(assert(fabs(n.x * n.x + n.y * n.y - 1) < 0.0001);)
         this->n.set_x(n.x);
