@@ -55,7 +55,10 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
     D(CUDA_PRINTF("len_b = %u\n", old_poly_len - len_a + 4);)
     len_a -= b_is_corner; // if b is a corner we don't need to add it
     len_b -= a_is_corner;
-    D(assert(len_a >2 && len_b > 2);)    
+    if(len_a <=2 || len_b <= 2){
+        D(CUDA_PRINTF("\033[31mWARNING: len_a=%u, len_b=%u\033[0m\n", len_a, len_b);)
+        return;
+    }
 
     // make sure that the new polygon will fit in the old points memory    
     if (!b_is_corner && !a_is_corner && len_a == 3){ // if the new poly is a triangle this means that the other poly_idx_b has more points than may be available in the old points memory

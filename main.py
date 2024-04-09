@@ -54,9 +54,8 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
 
     dbg_print("calculating new points offsets")
     points_upper_bounds = poly_upper_bounds * 4 # each time a new poly is created, 4 points can be added
-    points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory to not relocate the points if there are gaps
-    #TODO make this tight to check for bugs. Then relax it later
-    points_upper_bounds[1:] += _get_len(poly_idxs[zero_offset:])+34 # add the new points to the old ones since we copy them over plus temp space
+    #points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory to not relocate the points if there are gaps    
+    points_upper_bounds[1:] += _get_len(poly_idxs[zero_offset:])+6 # add the new points to the old ones since we copy them over plus temp space
     points_upper_bounds[0] = len(points) # leave space for the existing points
     new_point_offsets = torch.cumsum(points_upper_bounds,dim=0,dtype=torch.int32) # calculate the offset where new points are inserted by each thread
 
@@ -239,11 +238,6 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
                             bin_edge_offsets,
                             layer_width)     
 
-            fig,ax = plt.subplots()
-            for poly in poly_idxs:
-                draw_polygon(points.cpu().numpy(), poly.cpu().numpy(), ax)
-            plt.show()       
-
 
     torch.set_grad_enabled(True)
     return points.cpu().numpy(), poly_idxs.cpu().numpy()
@@ -269,35 +263,41 @@ if __name__ == "__main__":
         pass
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    torch.manual_seed(6)
-    net = torch.nn.Sequential(
-        torch.nn.Linear(2, 2),
-        torch.nn.ReLU(),
-        torch.nn.Linear(2, 8),
-        torch.nn.ReLU(),
-        torch.nn.Linear(8, 1)
-    ).to(device)
-
-    w = net[0].weight
-    b = net[0].bias
-
-    with torch.no_grad():
-        w[0] = torch.tensor([[1.0, 0.0]])
-        w[1] = torch.tensor([[0.0, 1.0]])
-        b[...] = torch.tensor([-0.5, -0.5])
-       
-        x = np.linspace(0, 1, 100)
-        y = np.linspace(0, 1, 100)
-        X, Y = np.meshgrid(x, y)
-        Z = np.zeros_like(X)
-
-        for i in range(100):
-            for j in range(100):
-                Z[i, j] = (net[:2](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()\
-                        + (net[:4](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()
-
-        plt.contourf(X, Y, Z, levels=100)
-        plt.show()
     
-    points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
+    for i in range(100):
+        torch.manual_seed(i)
+        net = torch.nn.Sequential(
+            torch.nn.Linear(2, 2),
+            torch.nn.ReLU(),
+            torch.nn.Linear(2, 8),
+            torch.nn.ReLU(),
+            torch.nn.Linear(8, 1)
+        ).to(device)
 
+        w = net[0].weight
+        b = net[0].bias
+
+        with torch.no_grad():
+            w[0] = torch.tensor([[1.0, 0.0]])
+            w[1] = torch.tensor([[0.0, 1.0]])
+            b[...] = torch.tensor([-0.5, -0.5])
+        
+            x = np.linspace(0, 1, 100)
+            y = np.linspace(0, 1, 100)
+            X, Y = np.meshgrid(x, y)
+            Z = np.zeros_like(X)
+
+            for i in range(100):
+                for j in range(100):
+                    Z[i, j] = (net[:2](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()\
+                            + (net[:4](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()
+
+            plt.contourf(X, Y, Z, levels=100)
+            plt.show()
+        
+        points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
+
+        fig,ax = plt.subplots()
+        for poly in poly_idxs:
+            draw_polygon(points, poly, ax)
+        plt.show()     
