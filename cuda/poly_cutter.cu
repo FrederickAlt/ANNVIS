@@ -198,29 +198,42 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, h_point* 
 }
 
 
-// recover from out of memory for points. Usually should never happen so this can be expensive TODO: insert_points_offset adjust
-__device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, int last_point_offset){
-    u_int32_t new_idx = 0;
+// recover from out of memory for points. Usually should never happen so this can be expensive
+__device__ inline void densify_points(poly_idx * poly_idxs, h_point* points, u_int32_t &first_point_offset, u_int32_t &last_point_offset, u_int32_t &first_poly_offset, u_int32_t &last_poly_offset){
+    
     u_int32_t moved_distance;
-    int32_t moved_block_start = -1, moved_block_end = -1;
-    for (int i = 0; i < last_point_offset+1; i++){
-        if (points[i].is_valid() && i < last_point_offset){
-            if(moved_block_start == -1) // if we are not in a block of moved points
-                moved_block_start = i;            
-            points[new_idx++] = points[i];
+    int32_t invalid_block_start = -1, invalid_block_end = -1;
+    
+    for(u_int32_t i = last_point_offset; i >= first_point_offset; i--){
+        if(!points[i].is_valid()){
+            if(invalid_block_end == -1){ //new block beginning
+                invalid_block_start = i;
+                invalid_block_end = i;
+            }
+            else{ //old block exanding
+                invalid_block_start = i;
+            }
         }
-        else{
-            if(moved_block_start != -1) // if we are in a block of moved points
-                moved_block_end = i;
-            moved_distance = moved_block_end - new_idx;
-            // fixup the polygon references
-            for(int j = 0; j < poly_idxs->get_len(); j++){
-                if(poly_idxs[j].get_start() >= moved_block_start && poly_idxs[j].get_start() < moved_block_end)
-                    poly_idxs[j].set_start(poly_idxs[j].get_start() - moved_distance);
+        else if(invalid_block_start != -1){ //block ending
+            moved_distance = invalid_block_end - invalid_block_start + 1; //the end is inclusive so add 1
+            for(u_int32_t j = invalid_block_end + 1; j <= last_point_offset; j++){ //move all points that follow
+                points[j - moved_distance] = points[j];
+            }
+            invalid_block_start = -1;
+            invalid_block_end = -1;
+            D(CUDA_PRINTF("last_point_offset=%u", last_point_offset);)
+            last_point_offset -= moved_distance;
+            D(CUDA_PRINTF(" reduced to =%u\n", last_point_offset);)
+
+            //update poly_idx's
+            for(u_int32_t j = first_poly_offset; j <= last_poly_offset; j++){
+                poly_idx &poly = poly_idxs[j];
+                if(poly.get_start() > invalid_block_end){
+                    poly.set_start(poly.get_start() - moved_distance);
+                }
             }
         }
     }
-    last_point_offset -= moved_distance; //the last moved distance
 }
 
 
@@ -298,7 +311,6 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
     deepcopy_initial_poly(initial_poly, points, poly_idxs, last_poly_offset, last_point_offset);
     
 
-
     u_int32_t l_idx = 0;
     u_int32_t cut_count = 0;
     line intersection;    
@@ -306,7 +318,7 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
     u_int32_t cur_poly_offset = first_poly_offset; // start over    
     bool poly_found = false;
     if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx, cut_count)){
-        D(CUDA_PRINTF("\033[31mno lines to cut for poly %u at address %p\033[0m\n", glob_idx, &initial_poly);)
+        D(CUDA_PRINTF("\033[31mWARNING: no lines to cut for poly %u at address %p\033[0m\n", glob_idx, &initial_poly);)
         goto pre_exit;
     }
     
@@ -320,6 +332,8 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
                     goto pre_exit;
                 }
                 else{
+                    if(cut_count == batchsize)
+                        goto pre_exit;
                     last_poly_to_process = last_poly_offset;
                     cur_poly_offset = first_poly_offset;
                 }
@@ -330,14 +344,20 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
         cut_poly(poly_idxs[cur_poly_offset], intersection, points, poly_idxs, layer_width, last_poly_offset, last_point_offset, first_point_offset);
         cur_poly_offset++;
         poly_found = false;
-        D(assert(last_poly_offset < new_poly_offsets[glob_idx+1]));
-        D(CUDA_PRINTF("------------------------------------------- ------------ -------------------------------------------\n");)
-        if(__any_sync(__activemask(), points_offsets[glob_idx+1] - last_point_offset < poly_idxs[cur_poly_offset].get_len() + 5)){ //check if any thread in the warp could be running out of memory. This should rarely happen
-            D(CUDA_PRINTF("recovering from out of memory\n");)
-            densify_points(poly_idxs, points, last_point_offset);
 #if DEBUG
-            if(points_offsets[glob_idx+1] - last_point_offset < poly_idxs[cur_poly_offset].get_len() + 5){
-                CUDA_PRINTF("Thread ran out of memory and was unable to recover from it. Free memory is %u, needed memory is %u\n", points_offsets[glob_idx+1] - last_point_offset, poly_idxs[cur_poly_offset].get_len() + 5);
+        if(last_poly_offset < new_poly_offsets[glob_idx+1]){
+            CUDA_PRINTF("\033[31mERROR: last_poly_offset %u exceeded upper bound %u\033[0m\n", last_poly_offset, new_poly_offsets[glob_idx+1]);
+            CUDA_PRINTF("total generated polys: %u from %u intersecting lines.\n", last_poly_offset - new_poly_offsets[glob_idx] + 1, cut_count);
+            assert(last_poly_offset < new_poly_offsets[glob_idx+1]);
+        }
+#endif
+        D(CUDA_PRINTF("------------------------------------------- ------------ -------------------------------------------\n");)
+        if(__any_sync(__activemask(), points_offsets[glob_idx+1] <= last_point_offset + poly_idxs[cur_poly_offset].get_len() + 4)){ //check if any thread in the warp could be running out of memory. This should rarely happen
+            D(CUDA_PRINTF("recovering from out of memory, last_point_offset has to be smaller than %u, but is %u\n", points_offsets[glob_idx+1]- poly_idxs[cur_poly_offset].get_len() - 4, last_point_offset);)
+            densify_points(poly_idxs, points, first_point_offset, last_point_offset, first_poly_offset, last_poly_offset);
+#if DEBUG
+            if(points_offsets[glob_idx+1] <= last_point_offset + poly_idxs[cur_poly_offset].get_len() + 4){
+                D(CUDA_PRINTF("recovering from out of memory failed, last_point_offset has to be smaller than %u, but is %u\n", points_offsets[glob_idx+1]- poly_idxs[cur_poly_offset].get_len() - 4, last_point_offset);)
                 asm("trap;");
             }
 #endif

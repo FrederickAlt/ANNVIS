@@ -48,6 +48,10 @@ struct point{
         return p;
     }
 
+    __device__ inline bool operator==(const point& other){
+        return x == other.x && y == other.y;
+    }
+
     __device__ inline float dot(const point& other){
         return x * other.x + y * other.y;
     }

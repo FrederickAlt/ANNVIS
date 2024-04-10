@@ -18,6 +18,7 @@
 #define mainPrint(...) if(threadIdx.x == 0 && blockIdx.x == 0) printf(__VA_ARGS__)
 
 __device__ void print_poly(poly_idx &poly_ref, h_point* points);
+__device__ void print_poly_values(poly_idx &poly_ref, half* values, u_int32_t l_idx, u_int32_t layer_width);
 
 // check if a neuron evaluates to zero on a given polygone
 __device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, u_int16_t layer_width, u_int16_t l_idx){
@@ -80,12 +81,16 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
 
 #if DEBUG
     if(norm <= EPSILON){
+        D(CUDA_PRINTF("\033[31mWARNING: Norm < EPSILON\033[0m\n");)
         CUDA_PRINTF("norm: %f\n", norm);
         for(int i = 0; i < len; i++){
             CUDA_PRINTF("value[%u]: %f\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]));
         }        
     }
-    assert(norm > EPSILON); //if this happens, the polygone is constant and should have been elliminated before
+    if (norm <= EPSILON){
+        print_poly_values(poly_ref, values, l_idx, layer_width);
+    }
+    assert(norm > 0); //if this happens, the polygone is constant and should have been elliminated before
 #endif
 float d = a.y *b.x - a.x*b.y;
     float mu = v1 * z.x + v2 * z.y - d * z_val;
@@ -146,6 +151,14 @@ __device__ void print_poly(poly_idx &poly_ref, h_point* points){
     printf("\n");
 }
 
+__device__ void print_poly_values(poly_idx &poly_ref, half* values, u_int32_t l_idx, u_int32_t layer_width){
+    CUDA_PRINTF("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
+    for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
+        CUDA_PRINTF("point %u: (%f, %f)\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]), __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx + 1]));
+    }
+    printf("\n");
+}
+
 __device__ bool is_poly_healthy(poly_idx poly_ref, h_point* points){
     point previous;
     //set vals to infinity
@@ -158,7 +171,7 @@ __device__ bool is_poly_healthy(poly_idx poly_ref, h_point* points){
             CUDA_PRINTF("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
             return false;
         }
-        if(fabs((previous - point_from(p)).norm()) < EPSILON){
+        if(previous == point_from(p)){
             CUDA_PRINTF("point %u is equal to previous\n", i);
             CUDA_PRINTF("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
             return false;

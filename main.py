@@ -259,41 +259,43 @@ if __name__ == "__main__":
         pass
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
+        
+    torch.manual_seed(0)
+    net = torch.nn.Sequential(
+        torch.nn.Linear(2, 20),
+        torch.nn.ReLU(),
+        torch.nn.Linear(20, 20),
+        torch.nn.ReLU(),
+        torch.nn.Linear(20, 20),
+        torch.nn.ReLU(),
+        torch.nn.Linear(20, 1)
+    ).to(device)
+
+    with torch.no_grad():    
+        x = np.linspace(0, 1, 1000)
+        y = np.linspace(0, 1, 1000)
+        X, Y = np.meshgrid(x, y)
+        Z = np.zeros_like(X)
+
+        input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
+
+        # Process the input in batches through the network slices
+        results_2 = net[:2](input_tensor).cpu().numpy() > 0
+        results_4 = net[:4](input_tensor).cpu().numpy() > 0
+
+        # Sum the true values in each row for both results (axis=1 sums across columns)
+        sums_2 = results_2.sum(axis=1)
+        sums_4 = results_4.sum(axis=1)
+
+        # Combine the sums and reshape back to the original shape (1000, 1000)
+        Z = (sums_2 + sums_4).reshape(1000, 1000)
+
+        plt.contourf(X, Y, Z, levels=100,figsize=(10,10))   
+        
     
-    for i in range(10):
-        torch.manual_seed(i+6)
-        net = torch.nn.Sequential(
-            torch.nn.Linear(2, 2),
-            torch.nn.ReLU(),
-            torch.nn.Linear(2, 8),
-            torch.nn.ReLU(),
-            torch.nn.Linear(8, 1)
-        ).to(device)
+    points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
 
-        w = net[0].weight
-        b = net[0].bias
-
-        with torch.no_grad():
-            w[0] = torch.tensor([[1.0, 0.0]])
-            w[1] = torch.tensor([[0.0, 1.0]])
-            b[...] = torch.tensor([-0.5, -0.5])
-        
-            x = np.linspace(0, 1, 100)
-            y = np.linspace(0, 1, 100)
-            X, Y = np.meshgrid(x, y)
-            Z = np.zeros_like(X)
-
-            for i in range(100):
-                for j in range(100):
-                    Z[i, j] = (net[:2](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()\
-                            + (net[:4](torch.tensor([[X[i, j], Y[i, j]]], dtype=torch.float32).to(device)).cpu().numpy()>0).sum()
-
-            plt.contourf(X, Y, Z, levels=100)
-            plt.show()
-        
-        points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
-
-        fig,ax = plt.subplots()
-        for poly in poly_idxs:
-            draw_polygon(points, poly, ax)
-        plt.show()     
+    fig,ax = plt.subplots(figsize=(10,10))
+    for poly in poly_idxs:
+        draw_polygon(points, poly, ax)
+    plt.show()     
