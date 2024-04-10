@@ -243,9 +243,9 @@ __device__ inline bool find_next_line(h_point* points,half* values,poly_idx* pol
     for(; l_idx<layer_width; l_idx++){
         if(evaluates_to_zero(initial_poly, values, layer_width, l_idx)){
             intersection = line_from_values(initial_poly, values, points, layer_width, l_idx);
+            D(CUDA_PRINTF("found line (%p,%u): v=(%f,%f), b=(%f,%f)\n", &initial_poly, l_idx, intersection.get_v().x, intersection.get_v().y, intersection.get_b().x, intersection.get_b().y);)
             cut_count++;
-            l_idx++; // because we return after, increment the line
-            D(CUDA_PRINTF("found line: v=(%f,%f), b=(%f,%f)\n", intersection.get_v().x, intersection.get_v().y, intersection.get_b().x, intersection.get_b().y);)
+            l_idx++; // because we return after, increment the line            
             return true;
         }
     }

@@ -19,12 +19,13 @@ POINTS_SPARE_MEMORY = 2 #multiples of worst case memory usage for points thats a
 dll = ctypes.CDLL("./intersect_count.so")
 c_intersect_counter = dll.calc_poly_intersection_count
 
-def intersect_counter(poly_idxs, values, intersection_counts, layer_width):
+def intersect_counter(poly_idxs, points, values, intersection_counts, layer_width):
     poly_count = len(poly_idxs)
     poly_idxs = ctypes.c_void_p(poly_idxs.data_ptr())
     values = ctypes.c_void_p(values.data_ptr())
     intersection_counts = ctypes.c_void_p(intersection_counts.data_ptr())
-    c_intersect_counter(poly_idxs, values, intersection_counts, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
+    points = ctypes.c_void_p(points.data_ptr())
+    c_intersect_counter(poly_idxs, points, values, intersection_counts, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
 
 
 cutting_dll = ctypes.CDLL("./poly_cutter.so")
@@ -206,7 +207,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             dbg_print("calculating intersections of")
             dbg_print("poly_idxs {}".format( poly_idxs))
             intersection_counts = torch.zeros(len(poly_idxs), dtype=torch.int16)
-            intersect_counter(poly_idxs, values, intersection_counts, layer_width)
+            intersect_counter(poly_idxs,points, values, intersection_counts, layer_width)
 
             if max(intersection_counts) > BATCH_SIZE:
                 intersection_counts[intersection_counts>BATCH_SIZE] = BATCH_SIZE
@@ -280,9 +281,9 @@ if __name__ == "__main__":
         input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
 
         # Process the input in batches through the network slices
-        results_2 = net[:2](input_tensor).cpu().numpy() > 0
-        results_4 = net[:4](input_tensor).cpu().numpy() > 0
-        results_6 = net[:6](input_tensor).cpu().numpy() > 0
+        results_2 = net[:2](input_tensor).cpu().numpy() > 1e-4
+        results_4 = net[:4](input_tensor).cpu().numpy() > 1e-4
+        results_6 = net[:6](input_tensor).cpu().numpy() > 1e-4
 
         # Sum the true values in each row for both results (axis=1 sums across columns)
         sums_2 = results_2.sum(axis=1)
