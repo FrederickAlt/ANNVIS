@@ -81,7 +81,7 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
 
 #if DEBUG
     if(norm <= EPSILON){
-        D(CUDA_PRINTF("\033[31mWARNING: Norm < EPSILON\033[0m\n");)
+        D(CUDA_PRINTF("\033[31mWARNING: Norm = %f\033[0m\n", norm);)
         CUDA_PRINTF("norm: %f\n", norm);
         for(int i = 0; i < len; i++){
             CUDA_PRINTF("value[%u]: %f\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]));

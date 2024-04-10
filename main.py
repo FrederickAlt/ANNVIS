@@ -282,15 +282,17 @@ if __name__ == "__main__":
         # Process the input in batches through the network slices
         results_2 = net[:2](input_tensor).cpu().numpy() > 0
         results_4 = net[:4](input_tensor).cpu().numpy() > 0
+        results_6 = net[:6](input_tensor).cpu().numpy() > 0
 
         # Sum the true values in each row for both results (axis=1 sums across columns)
         sums_2 = results_2.sum(axis=1)
         sums_4 = results_4.sum(axis=1)
+        sums_6 = results_6.sum(axis=1)
 
         # Combine the sums and reshape back to the original shape (1000, 1000)
-        Z = (sums_2 + sums_4).reshape(1000, 1000)
+        Z = (sums_2 + sums_4 + sums_6).reshape(1000, 1000)
 
-        plt.contourf(X, Y, Z, levels=100,figsize=(10,10))   
+        plt.contourf(X, Y, Z, levels=100,figsize=(10,10))
         
     
     points, poly_idxs = generate_polys(net, 0, 1, 0, 1)

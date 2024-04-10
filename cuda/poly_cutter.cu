@@ -1,4 +1,4 @@
-#define EPSILON 1e-3
+#define EPSILON 1e-4
 #define DEBUG 1
 #define SHARED_MEMORY 64 * 1024
 
@@ -245,6 +245,7 @@ __device__ inline bool find_next_line(h_point* points,half* values,poly_idx* pol
             intersection = line_from_values(initial_poly, values, points, layer_width, l_idx);
             cut_count++;
             l_idx++; // because we return after, increment the line
+            D(CUDA_PRINTF("found line: v=(%f,%f), b=(%f,%f)\n", intersection.get_v().x, intersection.get_v().y, intersection.get_b().x, intersection.get_b().y);)
             return true;
         }
     }
@@ -345,7 +346,7 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
         cur_poly_offset++;
         poly_found = false;
 #if DEBUG
-        if(last_poly_offset < new_poly_offsets[glob_idx+1]){
+        if(last_poly_offset >= new_poly_offsets[glob_idx+1]){
             CUDA_PRINTF("\033[31mERROR: last_poly_offset %u exceeded upper bound %u\033[0m\n", last_poly_offset, new_poly_offsets[glob_idx+1]);
             CUDA_PRINTF("total generated polys: %u from %u intersecting lines.\n", last_poly_offset - new_poly_offsets[glob_idx] + 1, cut_count);
             assert(last_poly_offset < new_poly_offsets[glob_idx+1]);
