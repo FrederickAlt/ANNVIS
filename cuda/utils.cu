@@ -3,20 +3,22 @@
 #include <stdio.h>
 
 #define IDX(i, j, stride) ((i)* (stride) + (j)) // column major indexing for device arrays
-//#define CUDA_PRINTF(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
+
 #ifndef CUDA_PRINTF
-#define CUDA_PRINTF(format, ...)
+//#define CUDA_PRINTF(format, ...)
+#define CUDA_PRINTF(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
+//#define CUDA_PRINTF(format, ...) if(threadIdx.x + blockIdx.x * blockDim.x==277)printf(format, ##__VA_ARGS__)
 #endif
 
 #ifndef EPSILON
 #define EPSILON 1e-3
 #endif
 
-// #if DEBUG 
-// #define D(x) x
-// #else 
+#if DEBUG 
+#define D(x) x
+#else 
 #define D(x)
-// #endif
+#endif
 
 #define mainPrint(...) if(threadIdx.x == 0 && blockIdx.x == 0) printf(__VA_ARGS__)
 
@@ -130,7 +132,7 @@ __device__ inline float find_edge_intersection(edge e, line l){
     //make t relative to the edge length
     float norm = v1.norm();
 
-    if (t < EPSILON/norm || t > 1 - EPSILON/norm)
+    if (t < EPSILON || t > 1 - EPSILON)
         return INFINITY;
     return t;
 }
@@ -161,10 +163,9 @@ __device__ void print_poly_values(poly_idx &poly_ref, half* values, u_int32_t l_
 }
 
 __device__ bool is_poly_healthy(poly_idx poly_ref, h_point* points){
-    point previous;
+    point previous = point_from(points[poly_ref.get_start() + poly_ref.get_len() - 1]);
     //set vals to infinity
-    previous.x = INFINITY;
-    previous.y = INFINITY;
+    
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
         h_point p = points[poly_ref.get_start() + i];
         if(!p.is_valid()){
