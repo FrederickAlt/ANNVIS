@@ -4,6 +4,7 @@ from math import ceil
 import matplotlib.pyplot as plt
 import numpy as np
 import sys
+import time
 
 BATCH_SIZE = 8
 DEBUG = True
@@ -12,9 +13,6 @@ CUTTER_BLOCKSIZE = 256
 CUTTING_LINES_BINS = 4
 POINTS_SPARE_MEMORY = 2 #multiples of worst case memory usage for points thats allocated for spare. Results in less copying
 
-#TODO use streams and move initialization to early points
-
-#TODO to incorp beyond accuracy visualization, thicken multiple lines
 
 dll = ctypes.CDLL("./intersect_count.so")
 c_intersect_counter = dll.calc_poly_intersection_count
@@ -55,8 +53,8 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
 
     dbg_print("calculating new points offsets")
     points_upper_bounds = poly_upper_bounds * 4 # each time a new poly is created, 4 points can be added
-    #points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory to not relocate the points if there are gaps    
-    points_upper_bounds[1:] += _get_len(poly_idxs[zero_offset:])+6 # add the new points to the old ones since we copy them over plus temp space
+    points_upper_bounds *= POINTS_SPARE_MEMORY # leave some spare memory to not relocate the points if there are gaps    
+    points_upper_bounds[1:] += _get_len(poly_idxs[zero_offset:])+35 # add the new points to the old ones since we copy them over plus temp space
     points_upper_bounds[0] = len(points) # leave space for the existing points
     new_point_offsets = torch.cumsum(points_upper_bounds,dim=0,dtype=torch.int32) # calculate the offset where new points are inserted by each thread
 
@@ -105,10 +103,12 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     d_new_poly_offsets = ctypes.c_void_p(new_poly_offsets.data_ptr())
     
     d_bin_edge_offsets = ctypes.c_void_p(bin_edge_offsets.data_ptr())    
-    dbg_print("begin cutting polygons")     
+    dbg_print("begin cutting polygons")
+    t = time.time()
     c_cutting_kernel(d_new_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, 
                      d_bin_edge_offsets, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE)
 
+    dbg_print("cutting took: ", time.time()-t)
     dbg_print("removing empty poly's")    
     poly_idxs = new_poly_idxs[new_poly_idxs!=-1].contiguous() # remove the empty poly's
     
@@ -145,7 +145,7 @@ def _get_len(poly):
 def _balance_blocks(poly_idxs, intersection_counts):
 
     #copy destinations
-    result = torch.empty(len(poly_idxs), dtype=torch.int32) 
+    result = torch.zeros(len(poly_idxs), dtype=torch.int32) 
     new_intersection_counts = torch.empty(len(intersection_counts), dtype=torch.int16)
     
     # values of the bins
@@ -263,13 +263,13 @@ if __name__ == "__main__":
         
     torch.manual_seed(0)
     net = torch.nn.Sequential(
-        torch.nn.Linear(2, 20),
+        torch.nn.Linear(2, 200),
         torch.nn.ReLU(),
-        torch.nn.Linear(20, 20),
+        torch.nn.Linear(200, 200),
         torch.nn.ReLU(),
-        torch.nn.Linear(20, 20),
+        torch.nn.Linear(200, 200),
         torch.nn.ReLU(),
-        torch.nn.Linear(20, 1)
+        torch.nn.Linear(200, 1)
     ).to(device)
 
     with torch.no_grad():    
@@ -281,9 +281,9 @@ if __name__ == "__main__":
         input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
 
         # Process the input in batches through the network slices
-        results_2 = net[:2](input_tensor).cpu().numpy() > 1e-4
-        results_4 = net[:4](input_tensor).cpu().numpy() > 1e-4
-        results_6 = net[:6](input_tensor).cpu().numpy() > 1e-4
+        results_2 = net[:1](input_tensor).cpu().numpy() > 0
+        results_4 = net[:3](input_tensor).cpu().numpy() > 0
+        results_6 = net[:5](input_tensor).cpu().numpy() > 0
 
         # Sum the true values in each row for both results (axis=1 sums across columns)
         sums_2 = results_2.sum(axis=1)
@@ -291,24 +291,27 @@ if __name__ == "__main__":
         sums_6 = results_6.sum(axis=1)
 
         # Combine the sums and reshape back to the original shape (1000, 1000)
-        Z = (sums_2 + sums_4 + sums_6).reshape(1000, 1000)
+        Z2 = (sums_2 + sums_4 + sums_6).reshape(1000, 1000)
 
         plt.figure(figsize=(10,10))
-        plt.contourf(X, Y, Z, levels=100, cmap='jet')
+        plt.title("Layer 2")
+        plt.contourf(X, Y, Z2, levels=100, cmap='jet')
         plt.colorbar()
             
-        Z = net(input_tensor).cpu().numpy().reshape(1000, 1000)
-        plt.figure(figsize=(10,10))
-        plt.contourf(X, Y, Z, levels=100, cmap='jet')
-        plt.colorbar()
+        # Z = net(input_tensor).cpu().numpy().reshape(1000, 1000)
+        # plt.figure(figsize=(10,10))
+        # plt.contourf(X, Y, Z, levels=100, cmap='jet')
+        # plt.colorbar()
 
-    input_tensor.requires_grad = True           
-    Z = net(input_tensor)
-    Z = torch.autograd.grad(Z, input_tensor, torch.ones_like(Z), retain_graph=True)[0].norm(dim=-1).cpu().numpy().reshape(1000, 1000)
-    plt.figure(figsize=(10,10))
-    plt.contourf(X, Y, Z, levels=100, cmap='jet')
+    # input_tensor.requires_grad = True           
+    # Z = net(input_tensor)
+    # Z = torch.autograd.grad(Z, input_tensor, torch.ones_like(Z), retain_graph=True)[0].norm(dim=-1).cpu().numpy().reshape(1000, 1000)
+    # plt.figure(figsize=(10,10))
+    # plt.contourf(X, Y, Z, levels=100, cmap='jet')
     
     points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
+
+    dbg_print(f"finished with {len(poly_idxs)} polygons and {len(points)} points")
 
     fig,ax = plt.subplots(figsize=(10,10))
     for poly in poly_idxs:

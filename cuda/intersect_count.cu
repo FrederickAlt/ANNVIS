@@ -14,14 +14,14 @@ __global__ void calc_poly_intersection_count_kernel(poly_idx* poly_idxs, half* v
     poly_idx &poly_ref = poly_idxs[glob_idx];
     u_int16_t &intersection_count = intersection_counts[glob_idx];
     
-    for(u_int16_t l_idx = 0; l_idx < layer_width; l_idx++){                
+    for(u_int16_t l_idx = 0; l_idx < layer_width; l_idx++){     
         if (evaluates_to_zero(poly_ref, values,layer_width, l_idx)){
             #if DEBUG
             line intersection = line_from_values(poly_ref, values, points, layer_width, l_idx);
-            CUDA_PRINTF("line (%p,%u): v=(%f,%f), b=(%f,%f)\n", &poly_ref, l_idx, intersection.get_v().x, intersection.get_v().y, intersection.get_b().x, intersection.get_b().y);
+            D(CUDA_PRINTF("line (%p,%u): v=(%f,%f), b=(%f,%f)\n", &poly_ref, l_idx, intersection.get_v().x, intersection.get_v().y, intersection.get_b().x, intersection.get_b().y));
             #endif   
             intersection_count++;
-            if (intersection_count == batchsize){
+            if (intersection_count > batchsize){
                 break;
             }
         }

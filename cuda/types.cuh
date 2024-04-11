@@ -4,11 +4,17 @@
 #include <stdio.h>
 #if DEBUG
 #include <cassert>
-#define D(x) x
-#else
+#endif
+// #define D(x) x
+// #else
+#ifndef D
 #define D(x)
 #endif
-#define CUDA_PRINTF(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
+// #endif
+//#define CUDA_PRINTF(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
+#ifndef CUDA_PRINTF
+#define CUDA_PRINTF(format, ...)
+#endif
 
 struct point;
 struct h_point;

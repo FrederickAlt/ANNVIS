@@ -3,17 +3,20 @@
 #include <stdio.h>
 
 #define IDX(i, j, stride) ((i)* (stride) + (j)) // column major indexing for device arrays
-#define CUDA_PRINTF(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
+//#define CUDA_PRINTF(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
+#ifndef CUDA_PRINTF
+#define CUDA_PRINTF(format, ...)
+#endif
 
 #ifndef EPSILON
-#define EPSILON 0.001
+#define EPSILON 1e-3
 #endif
 
-#ifdef DEBUG 
-#define D(x) x
-#else 
+// #if DEBUG 
+// #define D(x) x
+// #else 
 #define D(x)
-#endif
+// #endif
 
 #define mainPrint(...) if(threadIdx.x == 0 && blockIdx.x == 0) printf(__VA_ARGS__)
 
@@ -30,8 +33,6 @@ __device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, u_int1
     for (u_int16_t i = 1; i < poly_idx.get_len(); i++){
         val_index = IDX(poly_idx.get_start() + i, l_idx, layer_width);
         float val = __half2float(values[val_index]); // float allows comparisons
-        //D(printf("thr=%u, i=%u found value: %f\n",threadIdx.x + blockIdx.x * blockDim.x, i,val);)
-        //D(printf("val_index: %d, %u -> %f\n", poly_idx.get_start()+i, l_idx, val));
         if (val > max){
             max = val;
         }
@@ -57,27 +58,27 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
     point x = point_from(points[x_idx]);
     point y = point_from(points[y_idx]);
     point z = point_from(points[z_idx]);
-    D(CUDA_PRINTF("x: (%f, %f), y: (%f, %f), z: (%f, %f)\n", x.x, x.y, y.x, y.y, z.x, z.y);)
+    //D(CUDA_PRINTF("x: (%f, %f), y: (%f, %f), z: (%f, %f)\n", x.x, x.y, y.x, y.y, z.x, z.y);)
 
     float x_val = __half2float(values[x_idx * layer_width + l_idx]);
     float y_val = __half2float(values[y_idx * layer_width + l_idx]);
     float z_val = __half2float(values[z_idx * layer_width + l_idx]);
-    D(CUDA_PRINTF("x_val: %f, y_val: %f, z_val: %f\n", x_val, y_val, z_val);)
+    //D(CUDA_PRINTF("x_val: %f, y_val: %f, z_val: %f\n", x_val, y_val, z_val);)
 
     // elliminate the constant param of the linear map
     point a = z - x;
     point b = z - y;
-    D(CUDA_PRINTF("a: (%f, %f), b: (%f, %f)\n", a.x, a.y, b.x, b.y);)
+    //D(CUDA_PRINTF("a: (%f, %f), b: (%f, %f)\n", a.x, a.y, b.x, b.y);)
 
     float a_val = z_val - x_val;
     float b_val = z_val - y_val;
-    D(CUDA_PRINTF("a_val: %f, b_val: %f\n", a_val, b_val);)
+    //D(CUDA_PRINTF("a_val: %f, b_val: %f\n", a_val, b_val);)
 
     // find the 0 level set of the plane spanned by a, b, c
     float v1 = a.y * b_val - a_val * b.y;
     float v2 = a_val * b.x - a.x * b_val;    
     float norm = sqrt(v1*v1 + v2*v2);
-    D(CUDA_PRINTF("v1: %f, v2: %f, norm: %f\n", v1, v2, norm);)
+    //D(CUDA_PRINTF("v1: %f, v2: %f, norm: %f\n", v1, v2, norm);)
 
 #if DEBUG
     if(norm <= EPSILON){
@@ -94,12 +95,12 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
 #endif
 float d = a.y *b.x - a.x*b.y;
     float mu = v1 * z.x + v2 * z.y - d * z_val;
-    D(CUDA_PRINTF("mu: %f\n", mu);)
+    //D(CUDA_PRINTF("mu: %f\n", mu);)
 
     v1/=norm;
     v2/=norm;
     mu/=norm;
-    D(CUDA_PRINTF("normed - v1: %f, v2: %f, mu: %f\n", v1, v2, mu);)
+    //D(CUDA_PRINTF("normed - v1: %f, v2: %f, mu: %f\n", v1, v2, mu);)
 
     l.set_n(v1, v2);
     l.set_mu(mu); 
@@ -148,7 +149,7 @@ __device__ void print_poly(poly_idx &poly_ref, h_point* points){
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
         CUDA_PRINTF("point %u: (%f, %f)\n", i, points[poly_ref.get_start() + i].get_x(), points[poly_ref.get_start() + i].get_y());
     }
-    printf("\n");
+    CUDA_PRINTF("\n");
 }
 
 __device__ void print_poly_values(poly_idx &poly_ref, half* values, u_int32_t l_idx, u_int32_t layer_width){
@@ -156,7 +157,7 @@ __device__ void print_poly_values(poly_idx &poly_ref, half* values, u_int32_t l_
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
         CUDA_PRINTF("point %u: (%f, %f)\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]), __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx + 1]));
     }
-    printf("\n");
+    CUDA_PRINTF("\n");
 }
 
 __device__ bool is_poly_healthy(poly_idx poly_ref, h_point* points){

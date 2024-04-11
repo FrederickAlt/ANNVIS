@@ -1,4 +1,4 @@
-#define EPSILON 1e-4
+#define EPSILON 1e-3
 #define DEBUG 1
 #define SHARED_MEMORY 64 * 1024
 
@@ -167,7 +167,7 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, h_point* 
         if (t != INFINITY){
             intersect_pts[intersect_count] = h_point_from(e(t));
             intersect_idx[intersect_count++] = i;            
-            D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y);)
+            D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f) in point (%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].get_x(), intersect_pts[intersect_count-1].get_y());)
             if(intersect_count == 2){                 
                 make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], last_poly_offset, last_point_offset, first_point_offset, is_corner[0], is_corner[1]);
                 return;
@@ -189,7 +189,7 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, h_point* 
                 return;
             }
         }
-        else
+        D(else)
             D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) not intersected by: v=(%f,%f), b=(%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y);)
     }
     
@@ -374,7 +374,7 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
         poly_idx to_print_pidx = poly_idxs[pidx];
         CUDA_PRINTF("poly %u: \n", (unsigned int) pidx);
         print_poly(to_print_pidx, points);
-        printf("\n");
+        CUDA_PRINTF("\n");
     }
     CUDA_PRINTF("###############################################################\n");
 #endif
