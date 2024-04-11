@@ -293,8 +293,20 @@ if __name__ == "__main__":
         # Combine the sums and reshape back to the original shape (1000, 1000)
         Z = (sums_2 + sums_4 + sums_6).reshape(1000, 1000)
 
-        plt.contourf(X, Y, Z, levels=100,figsize=(10,10))
-        
+        plt.figure(figsize=(10,10))
+        plt.contourf(X, Y, Z, levels=100, cmap='jet')
+        plt.colorbar()
+            
+        Z = net(input_tensor).cpu().numpy().reshape(1000, 1000)
+        plt.figure(figsize=(10,10))
+        plt.contourf(X, Y, Z, levels=100, cmap='jet')
+        plt.colorbar()
+
+    input_tensor.requires_grad = True           
+    Z = net(input_tensor)
+    Z = torch.autograd.grad(Z, input_tensor, torch.ones_like(Z), retain_graph=True)[0].norm(dim=-1).cpu().numpy().reshape(1000, 1000)
+    plt.figure(figsize=(10,10))
+    plt.contourf(X, Y, Z, levels=100, cmap='jet')
     
     points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
 
