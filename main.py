@@ -210,18 +210,8 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
 
 
             dbg_print("calculating intersections of")            
-            intersection_counts = torch.empty(len(poly_idxs), dtype=torch.int16)
-            print("calling")
+            intersection_counts = torch.empty(len(poly_idxs), dtype=torch.int16)            
             more_lines = intersect_counter(poly_idxs,points, values, intersection_counts, layer_width)
-            
-            if (intersection_counts >= BATCH_SIZE).sum()>0:
-                intersection_counts[intersection_counts>BATCH_SIZE] = BATCH_SIZE
-                dbg_print(f"batchsize exceeded, truncating intersection_counts to {BATCH_SIZE}")
-            else:
-                if more_lines:
-                    print(intersection_counts.max())
-                    raise Exception("more_lines should be false if batchsize is not exceeded")
-                more_lines = False # we are done after this
                 
 
             # TODO maybe find intersections should stop after batchsize is reached
@@ -319,11 +309,11 @@ if __name__ == "__main__":
         # plt.figure(figsize=(10,10))
         # plt.contourf(X, Y, Z, levels=100, cmap='jet')
     
-    # lp = LineProfiler()
-    # lp_wrapper = lp(generate_polys)
-    # points, poly_idxs = lp_wrapper(net, 0, 1, 0, 1)
-    # lp.print_stats()
-    generate_polys(net, 0, 1, 0, 1)
+    lp = LineProfiler()
+    lp_wrapper = lp(generate_polys)
+    points, poly_idxs = lp_wrapper(net, 0, 1, 0, 1)
+    lp.print_stats()
+
 
     dbg_print(f"finished with {len(poly_idxs)} polygons and {len(points)} points")
 
