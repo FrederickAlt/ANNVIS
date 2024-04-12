@@ -1,5 +1,5 @@
 #define EPSILON 1e-3
-#define DEBUG 1
+#define DEBUG 0
 #define SHARED_MEMORY 64 * 1024
 
 #include "types.cuh"
@@ -121,7 +121,7 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
     //invalidate old points
     u_int32_t remaining_points_start = poly_b_start + len_b;
     u_int32_t old_poly_end = old_poly_start + old_poly_len;
-    CUDA_PRINTF("invalidating points betweent %u and %u\n", remaining_points_start, old_poly_end);
+    D(CUDA_PRINTF("invalidating points betweent %u and %u\n", remaining_points_start, old_poly_end);)
     for(u_int8_t i = 0; remaining_points_start + i < old_poly_end; i++){        
         points[remaining_points_start + i].invalidate();
     }
@@ -193,7 +193,7 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, h_point* 
             D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) not intersected by: v=(%f,%f), b=(%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y);)
     }
     
-    CUDA_PRINTF("no intersection found.\n");
+    D(CUDA_PRINTF("no intersection found.\n");)
     //assert(false); // should not happen
 }
 
@@ -408,6 +408,7 @@ extern "C" void cut_polys(h_point* d_points, half* d_values, u_int32_t *d_new_po
     delete[] bin_edge_offsets;
 
     // Check if kernel launch (and execution) caused any errors
+    cudaDeviceSynchronize();
     cudaError_t cudaStatus = cudaGetLastError();
     if (cudaStatus != cudaSuccess) {
         fprintf(stderr, "poly_cutting_kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));

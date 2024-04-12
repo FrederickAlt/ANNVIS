@@ -4,20 +4,16 @@
 
 #define IDX(i, j, stride) ((i)* (stride) + (j)) // column major indexing for device arrays
 
-#ifndef CUDA_PRINTF
-//#define CUDA_PRINTF(format, ...)
+#if DEBUG
+#include <cassert>
+#define D(x) x
 #define CUDA_PRINTF(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
-//#define CUDA_PRINTF(format, ...) if(threadIdx.x + blockIdx.x * blockDim.x==277)printf(format, ##__VA_ARGS__)
+#else
+#define D(x)
 #endif
 
 #ifndef EPSILON
 #define EPSILON 1e-3
-#endif
-
-#if DEBUG 
-#define D(x) x
-#else 
-#define D(x)
 #endif
 
 #define mainPrint(...) if(threadIdx.x == 0 && blockIdx.x == 0) printf(__VA_ARGS__)
@@ -132,7 +128,7 @@ __device__ inline float find_edge_intersection(edge e, line l){
     //make t relative to the edge length
     float norm = v1.norm();
 
-    if (t < EPSILON || t > 1 - EPSILON)
+    if (t < EPSILON/norm || t > 1 - EPSILON/norm)
         return INFINITY;
     return t;
 }

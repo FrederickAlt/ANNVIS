@@ -1,13 +1,16 @@
 import torch
 import ctypes
 from math import ceil
-import matplotlib.pyplot as plt
 import numpy as np
 import sys
 import time
+from line_profiler import LineProfiler
 
 BATCH_SIZE = 8
-DEBUG = True
+DEBUG = False
+if DEBUG:
+    import matplotlib.pyplot as plt
+DEBUG_C = False
 COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 256
 CUTTING_LINES_BINS = 4
@@ -23,8 +26,10 @@ def intersect_counter(poly_idxs, points, values, intersection_counts, layer_widt
     values = ctypes.c_void_p(values.data_ptr())
     intersection_counts = ctypes.c_void_p(intersection_counts.data_ptr())
     points = ctypes.c_void_p(points.data_ptr())
-    c_intersect_counter(poly_idxs, points, values, intersection_counts, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
-
+    if DEBUG_C:
+        return c_intersect_counter(poly_idxs, points, values, intersection_counts, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
+    else:
+        return c_intersect_counter(poly_idxs, values, intersection_counts, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
 
 cutting_dll = ctypes.CDLL("./poly_cutter.so")
 c_cutting_kernel = cutting_dll.cut_polys
@@ -204,16 +209,20 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             layer_width = values.shape[1]
 
 
-            dbg_print("calculating intersections of")
-            dbg_print("poly_idxs {}".format( poly_idxs))
-            intersection_counts = torch.zeros(len(poly_idxs), dtype=torch.int16)
-            intersect_counter(poly_idxs,points, values, intersection_counts, layer_width)
-
-            if max(intersection_counts) > BATCH_SIZE:
+            dbg_print("calculating intersections of")            
+            intersection_counts = torch.empty(len(poly_idxs), dtype=torch.int16)
+            print("calling")
+            more_lines = intersect_counter(poly_idxs,points, values, intersection_counts, layer_width)
+            
+            if (intersection_counts >= BATCH_SIZE).sum()>0:
                 intersection_counts[intersection_counts>BATCH_SIZE] = BATCH_SIZE
                 dbg_print(f"batchsize exceeded, truncating intersection_counts to {BATCH_SIZE}")
             else:
+                if more_lines:
+                    print(intersection_counts.max())
+                    raise Exception("more_lines should be false if batchsize is not exceeded")
                 more_lines = False # we are done after this
+                
 
             # TODO maybe find intersections should stop after batchsize is reached
             if DEBUG:
@@ -251,69 +260,75 @@ def draw_polygon(points,poly,ax):
 
 
 if __name__ == "__main__":
-
+    silent = True
     try:
         if sys.argv[1] == "--silent":
             silent = True
             plt.show = lambda: None
-    except:
+    except:        
         pass
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
         
     torch.manual_seed(0)
     net = torch.nn.Sequential(
-        torch.nn.Linear(2, 200),
+        torch.nn.Linear(2, 1000),
         torch.nn.ReLU(),
-        torch.nn.Linear(200, 200),
+        torch.nn.Linear(1000, 1000),
         torch.nn.ReLU(),
-        torch.nn.Linear(200, 200),
+        torch.nn.Linear(1000, 1000),
         torch.nn.ReLU(),
-        torch.nn.Linear(200, 1)
+        torch.nn.Linear(1000, 1)
     ).to(device)
 
-    with torch.no_grad():    
-        x = np.linspace(0, 1, 1000)
-        y = np.linspace(0, 1, 1000)
-        X, Y = np.meshgrid(x, y)
-        Z = np.zeros_like(X)
+    if not silent:
+        with torch.no_grad():    
+            x = np.linspace(0, 1, 1000)
+            y = np.linspace(0, 1, 1000)
+            X, Y = np.meshgrid(x, y)
+            Z = np.zeros_like(X)
 
-        input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
+            input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
 
-        # Process the input in batches through the network slices
-        results_2 = net[:1](input_tensor).cpu().numpy() > 0
-        results_4 = net[:3](input_tensor).cpu().numpy() > 0
-        results_6 = net[:5](input_tensor).cpu().numpy() > 0
+            # Process the input in batches through the network slices
+            results_2 = net[:1](input_tensor).cpu().numpy() > 0
+            results_4 = net[:3](input_tensor).cpu().numpy() > 0
+            results_6 = net[:5](input_tensor).cpu().numpy() > 0
 
-        # Sum the true values in each row for both results (axis=1 sums across columns)
-        sums_2 = results_2.sum(axis=1)
-        sums_4 = results_4.sum(axis=1)
-        sums_6 = results_6.sum(axis=1)
+            # Sum the true values in each row for both results (axis=1 sums across columns)
+            sums_2 = results_2.sum(axis=1)
+            sums_4 = results_4.sum(axis=1)
+            sums_6 = results_6.sum(axis=1)
 
-        # Combine the sums and reshape back to the original shape (1000, 1000)
-        Z2 = (sums_2 + sums_4 + sums_6).reshape(1000, 1000)
+            # Combine the sums and reshape back to the original shape (1000, 1000)
+            Z2 = (sums_2 + sums_4 + sums_6).reshape(1000, 1000)
 
-        plt.figure(figsize=(10,10))
-        plt.title("Layer 2")
-        plt.contourf(X, Y, Z2, levels=100, cmap='jet')
-        plt.colorbar()
-            
-        # Z = net(input_tensor).cpu().numpy().reshape(1000, 1000)
+            plt.figure(figsize=(10,10))
+            plt.title("Layer 2")
+            plt.contourf(X, Y, Z2, levels=100, cmap='jet')
+            plt.colorbar()
+                
+            # Z = net(input_tensor).cpu().numpy().reshape(1000, 1000)
+            # plt.figure(figsize=(10,10))
+            # plt.contourf(X, Y, Z, levels=100, cmap='jet')
+            # plt.colorbar()
+
+        # input_tensor.requires_grad = True           
+        # Z = net(input_tensor)
+        # Z = torch.autograd.grad(Z, input_tensor, torch.ones_like(Z), retain_graph=True)[0].norm(dim=-1).cpu().numpy().reshape(1000, 1000)
         # plt.figure(figsize=(10,10))
         # plt.contourf(X, Y, Z, levels=100, cmap='jet')
-        # plt.colorbar()
-
-    # input_tensor.requires_grad = True           
-    # Z = net(input_tensor)
-    # Z = torch.autograd.grad(Z, input_tensor, torch.ones_like(Z), retain_graph=True)[0].norm(dim=-1).cpu().numpy().reshape(1000, 1000)
-    # plt.figure(figsize=(10,10))
-    # plt.contourf(X, Y, Z, levels=100, cmap='jet')
     
-    points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
+    # lp = LineProfiler()
+    # lp_wrapper = lp(generate_polys)
+    # points, poly_idxs = lp_wrapper(net, 0, 1, 0, 1)
+    # lp.print_stats()
+    generate_polys(net, 0, 1, 0, 1)
 
     dbg_print(f"finished with {len(poly_idxs)} polygons and {len(points)} points")
 
-    fig,ax = plt.subplots(figsize=(10,10))
-    for poly in poly_idxs:
-        draw_polygon(points, poly, ax)
-    plt.show()     
+    if not silent:
+        fig,ax = plt.subplots(figsize=(10,10))
+        for poly in poly_idxs:
+            draw_polygon(points, poly, ax)
+        plt.show()     
