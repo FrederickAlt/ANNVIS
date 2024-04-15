@@ -153,7 +153,7 @@ __device__ void print_poly(poly_idx &poly_ref, h_point* points){
 __device__ void print_poly_values(poly_idx &poly_ref, half* values, u_int32_t l_idx, u_int32_t layer_width){
     CUDA_PRINTF("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
-        CUDA_PRINTF("point %u: (%f, %f)\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]), __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx + 1]));
+        CUDA_PRINTF("point %u: %f\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]));
     }
     CUDA_PRINTF("\n");
 }
