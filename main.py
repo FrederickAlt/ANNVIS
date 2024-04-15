@@ -10,7 +10,6 @@ BATCH_SIZE = 8
 DEBUG = False
 if DEBUG:
     import matplotlib.pyplot as plt
-DEBUG_C = False
 COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 256
 CUTTING_LINES_BINS = 4
@@ -19,17 +18,20 @@ POINTS_SPARE_MEMORY = 2 #multiples of worst case memory usage for points thats a
 
 dll = ctypes.CDLL("./intersect_count.so")
 c_intersect_counter = dll.calc_poly_intersection_count
+c_intersect_counter_vect = dll.calc_poly_intersection_count_vect
 
 def intersect_counter(poly_idxs, points, values, intersection_counts, layer_width):
     poly_count = len(poly_idxs)
     poly_idxs = ctypes.c_void_p(poly_idxs.data_ptr())
     values = ctypes.c_void_p(values.data_ptr())
-    intersection_counts = ctypes.c_void_p(intersection_counts.data_ptr())
+    intersection_counts_ptr = ctypes.c_void_p(intersection_counts.data_ptr())
     points = ctypes.c_void_p(points.data_ptr())
-    if DEBUG_C:
-        return c_intersect_counter(poly_idxs, points, values, intersection_counts, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
-    else:
-        return c_intersect_counter(poly_idxs, values, intersection_counts, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
+    tmp = c_intersect_counter_vect(poly_idxs, values, intersection_counts_ptr, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
+    clone = intersection_counts.clone()
+    tmp2 = c_intersect_counter(poly_idxs, values, intersection_counts_ptr, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
+    assert (clone == intersection_counts).all()
+    assert tmp == tmp2
+    return 
 
 cutting_dll = ctypes.CDLL("./poly_cutter.so")
 c_cutting_kernel = cutting_dll.cut_polys
@@ -205,7 +207,8 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
         
         while more_lines:
             dbg_print("evaluating points")            
-            values = net[:1 + h*2](points.to(torch.float32)).to(torch.float16)
+            with torch.autocast(device_type="cuda"):
+                values = net[:1 + h*2](points)
             layer_width = values.shape[1]
 
 
@@ -262,13 +265,13 @@ if __name__ == "__main__":
         
     torch.manual_seed(0)
     net = torch.nn.Sequential(
-        torch.nn.Linear(2, 1000),
+        torch.nn.Linear(2, 500),
         torch.nn.ReLU(),
-        torch.nn.Linear(1000, 1000),
+        torch.nn.Linear(500, 500),
         torch.nn.ReLU(),
-        torch.nn.Linear(1000, 1000),
+        torch.nn.Linear(500, 500),
         torch.nn.ReLU(),
-        torch.nn.Linear(1000, 1)
+        torch.nn.Linear(500, 1)
     ).to(device)
 
     if not silent:
@@ -309,10 +312,12 @@ if __name__ == "__main__":
         # plt.figure(figsize=(10,10))
         # plt.contourf(X, Y, Z, levels=100, cmap='jet')
     
-    lp = LineProfiler()
-    lp_wrapper = lp(generate_polys)
-    points, poly_idxs = lp_wrapper(net, 0, 1, 0, 1)
-    lp.print_stats()
+    # lp = LineProfiler()
+    # lp_wrapper = lp(generate_polys)
+    # points, poly_idxs = lp_wrapper(net, 0, 1, 0, 1)
+    # lp.print_stats()
+
+    points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
 
 
     dbg_print(f"finished with {len(poly_idxs)} polygons and {len(points)} points")
