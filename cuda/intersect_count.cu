@@ -1,28 +1,52 @@
-#define DEBUG 1
-#define SIMULT_NEURONS 256 // must be a dividable by 16 
+#define DEBUG 0
+#define SIMULT_NEURONS 512 // must be a dividable by 16 
 #define H2_EPSILON __floats2half2_rn(EPSILON, EPSILON)
 #define H2_EPSILON_NEG __floats2half2_rn(-EPSILON, -EPSILON)
-#define H_EPSILON __float2half(EPSILON)
-#define H_EPSILON_NEG __float2half(-EPSILON)
-
-#define PRINT_HALF2(val) do { \
-    CUDA_PRINTF("(__half2) %f, %f\n", __half2float(__low2half(val)), __half2float(__high2half(val))); \
-} while (0)
 
 
 #if DEBUG==1
 #define THREAD_if(glob_idx) if(glob_idx == threadIdx.x + blockIdx.x * blockDim.x)
+#define PRINT_HALF2(val) do { \
+    CUDA_PRINTF("(__half2) %f, %f\n", __half2float(__low2half(val)), __half2float(__high2half(val))); \
+} while (0)
+#define PRINT_BINARY_UINT32(X) \
+    CUDA_PRINTF("?%c%c%c%c%c%c%c %c%c%c%c%c%c%c%c %c%c%c%c%c%c%c%c %c%c%c%c%c%c%c%c\n", \
+        (X & 0x40000000 ? '1' : '0'), \
+        (X & 0x20000000 ? '1' : '0'), \
+        (X & 0x10000000 ? '1' : '0'), \
+        (X & 0x08000000 ? '1' : '0'), \
+        (X & 0x04000000 ? '1' : '0'), \
+        (X & 0x02000000 ? '1' : '0'), \
+        (X & 0x01000000 ? '1' : '0'), \
+        (X & 0x00800000 ? '1' : '0'), \
+        (X & 0x00400000 ? '1' : '0'), \
+        (X & 0x00200000 ? '1' : '0'), \
+        (X & 0x00100000 ? '1' : '0'), \
+        (X & 0x00080000 ? '1' : '0'), \
+        (X & 0x00040000 ? '1' : '0'), \
+        (X & 0x00020000 ? '1' : '0'), \
+        (X & 0x00010000 ? '1' : '0'), \
+        (X & 0x00008000 ? '1' : '0'), \
+        (X & 0x00004000 ? '1' : '0'), \
+        (X & 0x00002000 ? '1' : '0'), \
+        (X & 0x00001000 ? '1' : '0'), \
+        (X & 0x00000800 ? '1' : '0'), \
+        (X & 0x00000400 ? '1' : '0'), \
+        (X & 0x00000200 ? '1' : '0'), \
+        (X & 0x00000100 ? '1' : '0'), \
+        (X & 0x00000080 ? '1' : '0'), \
+        (X & 0x00000040 ? '1' : '0'), \
+        (X & 0x00000020 ? '1' : '0'), \
+        (X & 0x00000010 ? '1' : '0'), \
+        (X & 0x00000008 ? '1' : '0'), \
+        (X & 0x00000004 ? '1' : '0'), \
+        (X & 0x00000002 ? '1' : '0'), \
+        (X & 0x00000001 ? '1' : '0'))
+#else
+#define CUDA_PRINTF(format, ...)
+#define PRINT_HALF2(val)
+#define PRINT_BINARY_UINT32(X)
 #endif
-
-#define PRINT_BINARY_UINT32(x) \
-    do { \
-        char binary_str[33]; \
-        for (int i = 31; i >= 0; i--) \
-            binary_str[31 - i] = ((x >> i) & 1) + '0'; \
-        binary_str[32] = '\0'; \
-        CUDA_PRINTF(" %s\n", binary_str); \
-    } while(0)
-  
 
 #include "types.cuh"
 #include "utils.cu"
@@ -73,31 +97,23 @@ __device__ inline u_int16_t vect_evaluates_to_zero(poly_idx poly_idx, half* valu
             // for each line in the chunk keep track of weither we are higher or lower than -EPSILON and EPSILON
             for(u_int16_t l_idx = line_chunk_idx * SIMULT_NEURONS; l_idx < (line_chunk_idx+1) * SIMULT_NEURONS; l_idx+=16){
                 //CUDA_PRINTF("l_idx: %u\n", l_idx);
-                min_max_bits_array<4> &min_max = (min_max_bits_array<4>&)min_max_data[l_idx/16]; // pack the bits to use 4byte registers properly
-                if(l_idx < layer_width){
+                min_max_bits_array<4> &min_max = (min_max_bits_array<4>&)min_max_data[l_idx%SIMULT_NEURONS/16]; // pack the bits to use 4byte registers properly
+                if(l_idx < layer_width){                    
                     __half2 local_vals[8];
                     memset(local_vals, 0, 8*sizeof(__half2)); //this allows us to ignore the case where we exceed layer_width
                     memcpy(local_vals, values + IDX(poly_idx.get_start() + i, l_idx, layer_width), min(16, layer_width - l_idx)*sizeof(__half)); // copy over the values from global memory
                     
-                    for(u_int8_t pack_idx = 0; pack_idx < 8; pack_idx++){                                                
+                    for(u_int8_t pack_idx = 0; pack_idx < 8; pack_idx++){                                         
                         u_int32_t is_lower = __hltu2_mask(local_vals[pack_idx], H2_EPSILON_NEG);
                         u_int32_t is_higher = __hgtu2_mask(local_vals[pack_idx], H2_EPSILON);
                         min_max[pack_idx] |= (0b0001 & is_lower) | (0b0010 & is_higher) | (0b0100 & (is_lower >> 16)) | (0b1000 & (is_higher >> 16)); // set the min max bits of the two halfs                        
-                        if(l_idx+pack_idx*2 == 362){
+                        if(l_idx+pack_idx*2 == 68){
                         CUDA_PRINTF("%u: is_lower: 0x%08x, is_higher: 0x%08x\n", l_idx + pack_idx*2,is_lower, is_higher);
-                        PRINT_HALF2(local_vals[pack_idx]);                        
+                        PRINT_HALF2(local_vals[pack_idx]);
                         }
-                        #if DEBUG
-                        if ((is_lower & 1) && (is_higher & 1)){
-                            CUDA_PRINTF("hit\n");
-                        }
-                        if ((is_lower & 0x10000) && (is_higher & 0x10000)){
-                            CUDA_PRINTF("hit\n");
-                        }
-                        #endif
                     }
                 }
-                min_max_data[l_idx/16] = min_max.data; //transfer the register value to the shared memory                
+                min_max_data[l_idx%SIMULT_NEURONS/16] = min_max.data; //transfer the register value to the shared memory                
             }            
         }
         //evaluate the min_max bits to find the intersections
@@ -105,6 +121,14 @@ __device__ inline u_int16_t vect_evaluates_to_zero(poly_idx poly_idx, half* valu
             const u_int32_t mask = 0b01010101010101010101010101010101; //only count high bits beeing shifte into the low bits
             u_int32_t shifted_pairs = min_max_data[i] >> 1;
             u_int32_t both_set_pairs = min_max_data[i] & shifted_pairs & mask;
+            if(68/16 == i + line_chunk_idx * SIMULT_NEURONS/16){
+                CUDA_PRINTF("i=%u\n", i);
+                PRINT_BINARY_UINT32(min_max_data[i]);
+                PRINT_BINARY_UINT32(shifted_pairs);
+                PRINT_BINARY_UINT32(mask);
+                PRINT_BINARY_UINT32(both_set_pairs);
+                CUDA_PRINTF("bits= %u\n", __popc(both_set_pairs));
+            }
             //CUDA_PRINTF("__popc(both_set_pairs)=%d\n", __popc(both_set_pairs));
             intersections += __popc(both_set_pairs); // count the intersections
         }
@@ -173,7 +197,7 @@ __global__ void calc_poly_intersection_count_kernel(poly_idx* poly_idxs, half* v
                 break;
             }
             CUDA_PRINTF("intersection_found: %u\n", l_idx);
-            print_poly_values(poly_ref, values, l_idx, layer_width);
+            D(print_poly_values(poly_ref, values, l_idx, layer_width));
 
             intersection_count++;            
         }

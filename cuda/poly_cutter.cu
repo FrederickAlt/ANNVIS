@@ -382,17 +382,9 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
 };
 
 
-extern "C" void cut_polys(h_point* d_points, half* d_values, u_int32_t *d_new_point_offsets, poly_idx *d_poly_idxs, u_int32_t *d_new_poly_offsets,u_int32_t *d_bin_edge_offsets, u_int32_t bin_count, u_int32_t layer_width, u_int32_t blocksize, u_int8_t batchsize){
+extern "C" void cut_polys(h_point* d_points, half* d_values, u_int32_t *d_new_point_offsets, poly_idx *d_poly_idxs, u_int32_t *d_new_poly_offsets,u_int32_t zero_poly_start, u_int32_t process_poly_count, u_int32_t bin_count, u_int32_t layer_width, u_int32_t blocksize, u_int8_t batchsize){
     
-    D(printf("starting poly cutting\n");)
-
-    // copy this to host for calculations
-    int *bin_edge_offsets = new int32_t[bin_count + 1];
-    gpuErrchk(cudaMemcpy(bin_edge_offsets, d_bin_edge_offsets, (bin_count + 1) * sizeof(int), cudaMemcpyDeviceToHost));
-
-
-    u_int32_t zero_poly_start = bin_edge_offsets[0];
-    u_int32_t process_poly_count = bin_edge_offsets[bin_count] - zero_poly_start;
+    D(printf("starting poly cutting\n");)    
     d_poly_idxs = d_poly_idxs + zero_poly_start;
     
     
@@ -404,11 +396,7 @@ extern "C" void cut_polys(h_point* d_points, half* d_values, u_int32_t *d_new_po
     poly_cutting_kernel<<<(process_poly_count + blocksize - 1) / blocksize, blocksize, 0>>>(
         d_points, d_values, d_new_point_offsets, d_poly_idxs, d_new_poly_offsets, layer_width, process_poly_count, batchsize);
 
-    // cleanup    
-    delete[] bin_edge_offsets;
-
     // Check if kernel launch (and execution) caused any errors
-    cudaDeviceSynchronize();
     cudaError_t cudaStatus = cudaGetLastError();
     if (cudaStatus != cudaSuccess) {
         fprintf(stderr, "poly_cutting_kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));

@@ -1,3 +1,5 @@
+#!/usr/bin/env python
+
 import torch
 import ctypes
 from math import ceil
@@ -6,10 +8,9 @@ import sys
 import time
 from line_profiler import LineProfiler
 
+
 BATCH_SIZE = 8
 DEBUG = False
-if DEBUG:
-    import matplotlib.pyplot as plt
 COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 256
 CUTTING_LINES_BINS = 4
@@ -26,12 +27,7 @@ def intersect_counter(poly_idxs, points, values, intersection_counts, layer_widt
     values = ctypes.c_void_p(values.data_ptr())
     intersection_counts_ptr = ctypes.c_void_p(intersection_counts.data_ptr())
     points = ctypes.c_void_p(points.data_ptr())
-    tmp = c_intersect_counter_vect(poly_idxs, values, intersection_counts_ptr, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
-    clone = intersection_counts.clone()
-    tmp2 = c_intersect_counter(poly_idxs, values, intersection_counts_ptr, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
-    assert (clone == intersection_counts).all()
-    assert tmp == tmp2
-    return 
+    return c_intersect_counter_vect(poly_idxs, values, intersection_counts_ptr, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
 
 cutting_dll = ctypes.CDLL("./poly_cutter.so")
 c_cutting_kernel = cutting_dll.cut_polys
@@ -94,9 +90,6 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     intersection_counts = intersection_counts.contiguous()
     # dim_order = _infer_layout(intersection_counts)
     # dbg_print("intersection_counts dim order: ", dim_order)
-    bin_edge_offsets = bin_edge_offsets.contiguous()    
-    # dim_order = _infer_layout(bin_edge_offsets)
-    # dbg_print("bin_edge_offsets dim order: ", dim_order)
 
 
     dbg_print("processing following intersections:")
@@ -108,12 +101,13 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     d_new_point_offsets = ctypes.c_void_p(new_point_offsets.data_ptr())
     d_new_poly_idxs = ctypes.c_void_p(new_poly_idxs.data_ptr())
     d_new_poly_offsets = ctypes.c_void_p(new_poly_offsets.data_ptr())
-    
-    d_bin_edge_offsets = ctypes.c_void_p(bin_edge_offsets.data_ptr())    
+     
+    zero_poly_start = bin_edge_offsets[0].item()
+    process_poly_count = (bin_edge_offsets[bin_count] - zero_poly_start).item()
     dbg_print("begin cutting polygons")
     t = time.time()
     c_cutting_kernel(d_new_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, 
-                     d_bin_edge_offsets, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE)
+                     zero_poly_start,process_poly_count, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE)
 
     dbg_print("cutting took: ", time.time()-t)
     dbg_print("removing empty poly's")    
@@ -158,7 +152,7 @@ def _balance_blocks(poly_idxs, intersection_counts):
     # values of the bins
     bin_edges = torch.linspace(0, BATCH_SIZE, CUTTING_LINES_BINS + 1, dtype=torch.int32)
     # indices of the bins
-    edges_idx= torch.empty(CUTTING_LINES_BINS + 1, dtype=torch.int32)
+    edges_idx= torch.empty(CUTTING_LINES_BINS + 1, dtype=torch.int32, device='cpu')
     
 
     #make one 0-bin
@@ -253,77 +247,79 @@ def draw_polygon(points,poly,ax):
 
 
 if __name__ == "__main__":
-    silent = True
+    silent = False
+    #import matplotlib.pyplot as plt
     try:
         if sys.argv[1] == "--silent":
             silent = True
-            plt.show = lambda: None
-    except:        
+            plt.show = lambda: None            
+    except:
         pass
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
         
     torch.manual_seed(0)
     net = torch.nn.Sequential(
-        torch.nn.Linear(2, 500),
+        torch.nn.Linear(2, 1000),
         torch.nn.ReLU(),
-        torch.nn.Linear(500, 500),
+        torch.nn.Linear(1000, 1000),
         torch.nn.ReLU(),
-        torch.nn.Linear(500, 500),
+        torch.nn.Linear(1000, 1000),
         torch.nn.ReLU(),
-        torch.nn.Linear(500, 1)
+        torch.nn.Linear(1000, 1)
     ).to(device)
 
-    if not silent:
-        with torch.no_grad():    
-            x = np.linspace(0, 1, 1000)
-            y = np.linspace(0, 1, 1000)
-            X, Y = np.meshgrid(x, y)
-            Z = np.zeros_like(X)
+    # if False:
+    #     with torch.no_grad():    
+    #         x = np.linspace(0, 1, 1000)
+    #         y = np.linspace(0, 1, 1000)
+    #         X, Y = np.meshgrid(x, y)
+    #         Z = np.zeros_like(X)
 
-            input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
+    #         input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
 
-            # Process the input in batches through the network slices
-            results_2 = net[:1](input_tensor).cpu().numpy() > 0
-            results_4 = net[:3](input_tensor).cpu().numpy() > 0
-            results_6 = net[:5](input_tensor).cpu().numpy() > 0
+    #         # Process the input in batches through the network slices
+    #         results_2 = net[:1](input_tensor).cpu().numpy() > 0
+    #         results_4 = net[:3](input_tensor).cpu().numpy() > 0
+    #         results_6 = net[:5](input_tensor).cpu().numpy() > 0
 
-            # Sum the true values in each row for both results (axis=1 sums across columns)
-            sums_2 = results_2.sum(axis=1)
-            sums_4 = results_4.sum(axis=1)
-            sums_6 = results_6.sum(axis=1)
+    #         # Sum the true values in each row for both results (axis=1 sums across columns)
+    #         sums_2 = results_2.sum(axis=1)
+    #         sums_4 = results_4.sum(axis=1)
+    #         sums_6 = results_6.sum(axis=1)
 
-            # Combine the sums and reshape back to the original shape (1000, 1000)
-            Z2 = (sums_2 + sums_4 + sums_6).reshape(1000, 1000)
+    #         # Combine the sums and reshape back to the original shape (1000, 1000)
+    #         Z2 = (sums_2 + sums_4 + sums_6).reshape(1000, 1000)
 
-            plt.figure(figsize=(10,10))
-            plt.title("Layer 2")
-            plt.contourf(X, Y, Z2, levels=100, cmap='jet')
-            plt.colorbar()
+    #         # plt.figure(figsize=(10,10))
+    #         # plt.title("Layer 2")
+    #         # plt.contourf(X, Y, Z2, levels=100, cmap='jet')
+    #         # plt.colorbar()
                 
-            # Z = net(input_tensor).cpu().numpy().reshape(1000, 1000)
-            # plt.figure(figsize=(10,10))
-            # plt.contourf(X, Y, Z, levels=100, cmap='jet')
-            # plt.colorbar()
+    #         Z = net(input_tensor).cpu().numpy().reshape(1000, 1000)
+    #         plt.figure(figsize=(10,10))
+    #         plt.contourf(X, Y, Z, levels=100, cmap='jet')
+    #         plt.colorbar()
 
-        # input_tensor.requires_grad = True           
-        # Z = net(input_tensor)
-        # Z = torch.autograd.grad(Z, input_tensor, torch.ones_like(Z), retain_graph=True)[0].norm(dim=-1).cpu().numpy().reshape(1000, 1000)
-        # plt.figure(figsize=(10,10))
-        # plt.contourf(X, Y, Z, levels=100, cmap='jet')
+    #     # input_tensor.requires_grad = True           
+    #     # Z = net(input_tensor)
+    #     # Z = torch.autograd.grad(Z, input_tensor, torch.ones_like(Z), retain_graph=True)[0].norm(dim=-1).cpu().numpy().reshape(1000, 1000)
+    #     # plt.figure(figsize=(10,10))
+    #     # plt.contourf(X, Y, Z, levels=100, cmap='jet')
     
-    # lp = LineProfiler()
-    # lp_wrapper = lp(generate_polys)
-    # points, poly_idxs = lp_wrapper(net, 0, 1, 0, 1)
-    # lp.print_stats()
+    lp = LineProfiler()
+    lp_wrapper = lp(generate_polys)
+    points, poly_idxs = lp_wrapper(net, 0, 1, 0, 1)
+    lp.print_stats()
 
-    points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
+    # points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
 
 
-    dbg_print(f"finished with {len(poly_idxs)} polygons and {len(points)} points")
+    print(f"finished with {len(poly_idxs)} polygons and {len(points)} points")
 
-    if not silent:
-        fig,ax = plt.subplots(figsize=(10,10))
-        for poly in poly_idxs:
-            draw_polygon(points, poly, ax)
-        plt.show()     
+    # if not silent:
+    #     fig,ax = plt.subplots(figsize=(10,10))
+    #     for poly in poly_idxs:
+    #         draw_polygon(points, poly, ax)
+    #     plt.show()     
+    # exit(0)

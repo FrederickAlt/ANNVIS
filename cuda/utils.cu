@@ -38,8 +38,8 @@ __device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, u_int1
             min = val;
         }
     }
-    //D(printf("thr=%u min,max: %f,%f\n",threadIdx.x + blockIdx.x * blockDim.x, min,max);)
-    return (min <= -EPSILON && max >= EPSILON);
+    
+    return (min < -EPSILON && max > EPSILON);
 }
 
 // generate a line based on the corners of the polygone and the values of the neurons
