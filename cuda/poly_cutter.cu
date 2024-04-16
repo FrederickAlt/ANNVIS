@@ -9,15 +9,6 @@
 #include <cassert>
 #endif
 
-#define gpuErrchk(ans) { gpuAssert((ans), __FILE__, __LINE__); }
-inline void gpuAssert(cudaError_t code, const char *file, int line, bool abort=true)
-{
-   if (code != cudaSuccess) 
-   {
-      fprintf(stderr,"GPUassert: %s %s %d\n", cudaGetErrorString(code), file, line);
-      if (abort) exit(code);
-   }
-}
 
 __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_idx &old_poly_ref, h_point a, h_point b, u_int8_t before_a, u_int8_t before_b ,u_int32_t &last_poly_offset, u_int32_t &last_point_offset ,u_int32_t &first_point_offset,bool a_is_corner, bool b_is_corner){
     
