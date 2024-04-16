@@ -9,12 +9,12 @@ import time
 from line_profiler import LineProfiler
 
 
-BATCH_SIZE = 8
+BATCH_SIZE = 20
 DEBUG = False
 COUNTER_BLOCKSIZE = 256
-CUTTER_BLOCKSIZE = 256
-CUTTING_LINES_BINS = 4
-POINTS_SPARE_MEMORY = 2 #multiples of worst case memory usage for points thats allocated for spare. Results in less copying
+CUTTER_BLOCKSIZE = 128
+CUTTING_LINES_BINS = 12
+POINTS_SPARE_MEMORY = 1 #multiples of worst case memory usage for points thats allocated for spare. Results in less copying
 
 
 dll = ctypes.CDLL("./intersect_count.so")
@@ -185,7 +185,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
     torch.set_grad_enabled(False) # not needed
     torch.set_default_device(device)
     
-    print(f"using {device}.")
+    dbg_print(f"using {device}.")
 
     # gpu array's
     points = torch.tensor(((x_min,y_min), (x_min,y_max), (x_max,y_max), (x_max,y_min)), dtype=torch.float16)
@@ -307,19 +307,15 @@ if __name__ == "__main__":
     #     # plt.figure(figsize=(10,10))
     #     # plt.contourf(X, Y, Z, levels=100, cmap='jet')
     
-    lp = LineProfiler()
-    lp_wrapper = lp(generate_polys)
-    points, poly_idxs = lp_wrapper(net, 0, 1, 0, 1)
-    lp.print_stats()
+    # lp = LineProfiler()
+    # lp_wrapper = lp(generate_polys)
+    # points, poly_idxs = lp_wrapper(net, 0, 1, 0, 1)
+    # lp.print_stats()
+    
 
-    # points, poly_idxs = generate_polys(net, 0, 1, 0, 1)
 
+    # fig,ax = plt.subplots(figsize=(10,10))
+    # for poly in poly_idxs:
+    #     draw_polygon(points, poly, ax)
+    # plt.show()     
 
-    print(f"finished with {len(poly_idxs)} polygons and {len(points)} points")
-
-    # if not silent:
-    #     fig,ax = plt.subplots(figsize=(10,10))
-    #     for poly in poly_idxs:
-    #         draw_polygon(points, poly, ax)
-    #     plt.show()     
-    # exit(0)
