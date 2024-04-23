@@ -19,3 +19,7 @@ This function will return a list all affine linear polygones that were generated
 
 ### plotPolys(net) ###
 Generates a plot containing all kinks/edges of the affine linear pieces induced by the neural network.
+
+## Examples ##
+
+The usuage is very simple, you can check examples in the examples folder.
