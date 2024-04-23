@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-
+from matplotlib import pyplot as plt
 import torch
 import ctypes
 from math import ceil
@@ -7,6 +7,9 @@ import numpy as np
 import sys
 import time
 from line_profiler import LineProfiler
+import torchvision
+import net_plotter
+from copy import deepcopy
 
 
 BATCH_SIZE = 20
@@ -31,13 +34,6 @@ def intersect_counter(poly_idxs, points, values, intersection_counts, layer_widt
 
 cutting_dll = ctypes.CDLL("./poly_cutter.so")
 c_cutting_kernel = cutting_dll.cut_polys
-
-def _infer_layout(tensor):
-    strides = tensor.stride()
-    sorted_strides_with_dims = sorted(enumerate(strides), key=lambda x: x[1])
-    sorted_dims = [dim for dim, stride in sorted_strides_with_dims]
-
-    return sorted_dims[::-1]
 
 
 # intersection count starts at first cut poly
@@ -181,8 +177,8 @@ def _balance_blocks(poly_idxs, intersection_counts):
     return edges_idx
     
 
+@torch.no_grad()
 def generate_polys(net, x_min, x_max, y_min, y_max):
-    torch.set_grad_enabled(False) # not needed
     torch.set_default_device(device)
     
     dbg_print(f"using {device}.")
@@ -197,17 +193,22 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
     # generate polys
     for h in range(hidden_layer_count):
         dbg_print(f"---------------------starting with layer {h+1}----------------------")        
-        more_lines = True        
+        more_lines = True
+        bn = False
+        try:
+            bn = isinstance(net[1 + h*2 + 1], torch.nn.BatchNorm1d)
+        except:
+            pass
         
         while more_lines:
             dbg_print("evaluating points")            
             with torch.autocast(device_type="cuda"):
-                values = net[:1 + h*2](points)
+                values = net[:1 + h*2+bn](points)
             layer_width = values.shape[1]
 
 
             dbg_print("calculating intersections of")            
-            intersection_counts = torch.empty(len(poly_idxs), dtype=torch.int16)            
+            intersection_counts = torch.empty(len(poly_idxs), dtype=torch.int16)
             more_lines = intersect_counter(poly_idxs,points, values, intersection_counts, layer_width)
                 
 
@@ -232,7 +233,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
                             layer_width)     
 
 
-    torch.set_grad_enabled(True)
+    torch.set_default_device('cpu')
     return points.cpu().numpy(), poly_idxs.cpu().numpy()
     
 
@@ -246,6 +247,58 @@ def draw_polygon(points,poly,ax):
         ax.plot([p1[0],p2[0]],[p1[1],p2[1]], color='black')
 
 
+def tune_lr(net, epochs, optim_class):
+
+    learningrates = np.logspace(-5, -1, 4)
+
+    accs = []
+
+    for lr in learningrates:
+        net_copy = deepcopy(net)
+        if isinstance(optim_class, torch.optim.SGD):
+            optimizer = optim_class(net_copy.parameters(), lr=lr, momentum=0.9)
+        else:
+            optimizer = optim_class(net_copy.parameters(), lr=lr)
+        for epoch in range(epochs):
+            for i, (images, labels) in enumerate(train_loader):
+                images = images.view(-1, 28*28).to(device, non_blocking=True)
+                labels = labels.to(device, non_blocking=True)
+
+                optimizer.zero_grad()
+                outputs = net_copy(images)
+                loss = criterion(outputs, labels)
+                loss.backward()
+                optimizer.step()
+
+                if (i+1) % 100 == 0:
+                    print(f'Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(train_loader)}], Loss: {loss.item():.4f}')
+        
+        acc = 0
+        for i, (images, labels) in enumerate(test_loader):
+            images = images.view(-1, 28*28).to(device)
+            labels = labels.to(device)
+            outputs = net_copy(images)
+            acc += torch.sum(torch.argmax(outputs, dim=1) == labels).item()
+        print(f"Accuracy with lr={lr}: {acc/len(test_data)}")
+        accs.append(acc/len(test_data))
+
+    best_lr = learningrates[np.argmax(accs)]
+    print(f"Best lr: {best_lr}")
+    return best_lr    
+
+
+def plot_network(ax, x_min, x_max, y_min, y_max, net):
+    X = np.linspace(x_min, x_max, 100)
+    Y = np.linspace(y_min, y_max, 100)
+    X, Y = np.meshgrid(X, Y)
+    XY = np.stack((X,Y), axis=2).reshape(-1,2)
+    XY = torch.tensor(XY, dtype=torch.float32).to(device)
+    with torch.autocast(device_type="cuda"):
+        Z = net(XY).cpu().detach().numpy()
+    Z = np.argmax(Z, axis=1).reshape(100,100)
+    ax.contourf(X, Y, Z, alpha=0.5)
+    
+
 if __name__ == "__main__":
     silent = False
     #import matplotlib.pyplot as plt
@@ -256,66 +309,156 @@ if __name__ == "__main__":
     except:
         pass
 
+    num_epochs = 50
+
     device = "cuda" if torch.cuda.is_available() else "cpu"
-        
-    torch.manual_seed(0)
+
+    transform = torchvision.transforms.Compose([
+        torchvision.transforms.ToTensor(),
+        torchvision.transforms.Normalize((0.5,), (0.5,))
+    ])
+       
+    train_data = torchvision.datasets.MNIST(root='./data', train=True, download=True, transform=transform)
+    test_data = torchvision.datasets.MNIST(root='./data', train=False, download=True, transform=transform)
+
+    train_loader = torch.utils.data.DataLoader(train_data, batch_size=1024, shuffle=True, num_workers=4, pin_memory = True)
+    test_loader = torch.utils.data.DataLoader(test_data, batch_size=1024, shuffle=False, num_workers=4, pin_memory = True)
+
     net = torch.nn.Sequential(
-        torch.nn.Linear(2, 1000),
+        torch.nn.Linear(28*28, 25,bias=False),
+        torch.nn.BatchNorm1d(25),
         torch.nn.ReLU(),
-        torch.nn.Linear(1000, 1000),
+        torch.nn.Linear(25, 25,bias=False),
+        torch.nn.BatchNorm1d(25),
         torch.nn.ReLU(),
-        torch.nn.Linear(1000, 1000),
+        torch.nn.Linear(25, 25,bias=False),
+        torch.nn.BatchNorm1d(25),
         torch.nn.ReLU(),
-        torch.nn.Linear(1000, 1)
+        torch.nn.Linear(25, 10),
+        torch.nn.Softmax(dim=1)
     ).to(device)
 
-    # if False:
-    #     with torch.no_grad():    
-    #         x = np.linspace(0, 1, 1000)
-    #         y = np.linspace(0, 1, 1000)
-    #         X, Y = np.meshgrid(x, y)
-    #         Z = np.zeros_like(X)
+    interpolation_samples = []
+    labeles = []        
+    while len(interpolation_samples) < 3:
+        idx = np.random.randint(0, len(train_data))
+        img, label = train_data[idx]
+        img = img.view(28*28).cpu()
+        if label not in labeles:
+            interpolation_samples.append(img)
+            labeles.append(label)
 
-    #         input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
+    lin_space = net_plotter.linear_space_from_samples(torch.stack(interpolation_samples))
 
-    #         # Process the input in batches through the network slices
-    #         results_2 = net[:1](input_tensor).cpu().numpy() > 0
-    #         results_4 = net[:3](input_tensor).cpu().numpy() > 0
-    #         results_6 = net[:5](input_tensor).cpu().numpy() > 0
-
-    #         # Sum the true values in each row for both results (axis=1 sums across columns)
-    #         sums_2 = results_2.sum(axis=1)
-    #         sums_4 = results_4.sum(axis=1)
-    #         sums_6 = results_6.sum(axis=1)
-
-    #         # Combine the sums and reshape back to the original shape (1000, 1000)
-    #         Z2 = (sums_2 + sums_4 + sums_6).reshape(1000, 1000)
-
-    #         # plt.figure(figsize=(10,10))
-    #         # plt.title("Layer 2")
-    #         # plt.contourf(X, Y, Z2, levels=100, cmap='jet')
-    #         # plt.colorbar()
-                
-    #         Z = net(input_tensor).cpu().numpy().reshape(1000, 1000)
-    #         plt.figure(figsize=(10,10))
-    #         plt.contourf(X, Y, Z, levels=100, cmap='jet')
-    #         plt.colorbar()
-
-    #     # input_tensor.requires_grad = True           
-    #     # Z = net(input_tensor)
-    #     # Z = torch.autograd.grad(Z, input_tensor, torch.ones_like(Z), retain_graph=True)[0].norm(dim=-1).cpu().numpy().reshape(1000, 1000)
-    #     # plt.figure(figsize=(10,10))
-    #     # plt.contourf(X, Y, Z, levels=100, cmap='jet')
+    criterion = torch.nn.CrossEntropyLoss()
     
-    # lp = LineProfiler()
-    # lp_wrapper = lp(generate_polys)
-    # points, poly_idxs = lp_wrapper(net, 0, 1, 0, 1)
-    # lp.print_stats()
-    
+    print("Starting ADAM")
+    lr = tune_lr(net, int(num_epochs/2), torch.optim.Adam)
+    optimizer = torch.optim.Adam(net.parameters(), lr=lr)
+    num_polys_adam = []
+    accs_adam = []
+    for epoch in range(num_epochs):
+        projected_net = net_plotter.project_to_2d(net, lin_space)
+        #projected_samples = lin_space.project(torch.stack(interpolation_samples).to(device)) 
+        points, polys = generate_polys(projected_net, -1,1,-1,1)
+        num_polys_adam.append(len(polys))
+
+        
+        # with torch.no_grad():
+        #     print(net(torch.stack(interpolation_samples).to(device)).argmax(dim=1))
+        #     print(projected_net(projected_samples.cuda().T.cuda()).argmax(dim=1))
+
+        # plt.figure()
+        # ax = plt.gca()
+        # plot_network(ax, -1,1,-1,1, projected_net)
+        # plt.scatter(projected_samples[0,:], projected_samples[1,:], c=labeles)
+        # for poly in polys:
+        #     draw_polygon(points, poly, ax)
+        # plt.show()
+
+        for i, (images, labels) in enumerate(train_loader):
+            images = images.view(-1, 28*28).to(device, non_blocking=True)
+            labels = labels.to(device, non_blocking=True)
+
+            optimizer.zero_grad()
+            outputs = net(images)
+            loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
+
+            if (i+1) % 100 == 0:
+                print(f'Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(train_loader)}], Loss: {loss.item():.4f}, num_polys: {len(num_polys_adam)}')
+
+        acc = 0
+        for i, (images, labels) in enumerate(test_loader):
+            images = images.view(-1, 28*28).to(device)
+            labels = labels.to(device)
+            outputs = net(images)
+            acc += torch.sum(torch.argmax(outputs, dim=1) == labels).item()
+        print(f"Accuracy: {acc/len(test_data)}")
+        accs_adam.append(acc/len(test_data))
+
+    net = torch.nn.Sequential(
+        torch.nn.Linear(28*28, 25,bias=False),
+        torch.nn.BatchNorm1d(25),
+        torch.nn.ReLU(),
+        torch.nn.Linear(25, 25,bias=False),
+        torch.nn.BatchNorm1d(25),
+        torch.nn.ReLU(),
+        torch.nn.Linear(25, 25,bias=False),
+        torch.nn.BatchNorm1d(25),
+        torch.nn.ReLU(),
+        torch.nn.Linear(25, 10),
+        torch.nn.Softmax(dim=1)
+    ).to(device)
+
+    print("Starting SGD")
+    lr = tune_lr(net, int(num_epochs/2), torch.optim.SGD)
+    optimizer = torch.optim.SGD(net.parameters(), lr=lr)
+    num_polys_SGD = []
+    accs_SGD = []    
+    for epoch in range(num_epochs):
+
+        projected_net = net_plotter.project_to_2d(net, lin_space)
+        points, polys = generate_polys(projected_net, -1,1,-1,1)
+
+        num_polys_SGD.append(len(polys))
+
+        for i, (images, labels) in enumerate(train_loader):
+            images = images.view(-1, 28*28).to(device, non_blocking=True)
+            labels = labels.to(device, non_blocking=True)
+
+            optimizer.zero_grad()
+            outputs = net(images)
+            loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
+
+            if (i+1) % 100 == 0:
+                print(f'Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(train_loader)}], Loss: {loss.item():.4f}, num_polys: {len(num_polys_SGD)}')  
+
+        acc = 0
+        for i, (images, labels) in enumerate(test_loader):
+            images = images.view(-1, 28*28).to(device)
+            labels = labels.to(device)
+            outputs = net(images)
+            acc += torch.sum(torch.argmax(outputs, dim=1) == labels).item()
+        print(f"Accuracy: {acc/len(test_data)}")
+        accs_SGD.append(acc/len(test_data))
 
 
-    # fig,ax = plt.subplots(figsize=(10,10))
-    # for poly in poly_idxs:
-    #     draw_polygon(points, poly, ax)
-    # plt.show()     
+    plt.plot(num_polys_adam, label="Adam")
+    plt.plot(num_polys_SGD, label="SGD")    
+    plt.legend()
+    plt.xlabel("Epoch")
+    plt.ylabel("Number of Polygons")
+
+    plt.figure()
+    plt.plot(accs_adam, label="Adam")
+    plt.plot(accs_SGD, label="SGD")
+    plt.legend()
+    plt.xlabel("Epoch")
+    plt.ylabel("Accuracy")
+
+    plt.show()
 
