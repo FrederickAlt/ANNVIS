@@ -9,7 +9,7 @@ net = nn.Sequential(
     nn.ReLU(),
     nn.Linear(50, 50),
     nn.ReLU(),
-    nn.Linear(50, 2)
+    nn.Linear(50, 2) 
 )
 
 # Get the lines of the network. First dimension is the line index, second dimension are the two points of the line which each are a 2D point

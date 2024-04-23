@@ -11,7 +11,7 @@ net = nn.Sequential(
     nn.ReLU(),
     nn.Linear(50, 50),
     nn.ReLU(),
-    nn.Linear(50, 2)
+    nn.Linear(50, 1) # The output dimension is only relevant for the visualization
 )
 
 # This plots the networks polys using cuda if available
@@ -30,6 +30,6 @@ X, Y = torch.meshgrid(X, Y)
 XY = torch.stack([X, Y], dim=-1).view(-1, 2)
 Z = net(XY).detach().numpy()
 
-ax.imshow(Z[:, 0].reshape(100, 100), extent=(-10, 10, -10, 10), origin='lower')
+ax.contourf(X.numpy(), Y.numpy(), Z[:, 0].reshape(100, 100), levels=50)
 plotPolys(net, ax=ax, x_min=-10, x_max=10, y_min=-10, y_max=10)
 plt.show()
