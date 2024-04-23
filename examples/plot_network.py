@@ -21,3 +21,15 @@ plt.show()
 # This plots the networks polys with colored lines indicating which layer they were induced by. Currently only cpu support
 plotPolys(net, coloredLines=True, x_min=-10, x_max=10, y_min=-10, y_max=10)
 plt.show()
+
+# It is also possible to provide an axis object to plot on
+fig, ax = plt.subplots()
+X = torch.linspace(-10, 10, 100)
+Y = torch.linspace(-10, 10, 100)
+X, Y = torch.meshgrid(X, Y)
+XY = torch.stack([X, Y], dim=-1).view(-1, 2)
+Z = net(XY).detach().numpy()
+
+ax.imshow(Z[:, 0].reshape(100, 100), extent=(-10, 10, -10, 10), origin='lower')
+plotPolys(net, ax=ax, x_min=-10, x_max=10, y_min=-10, y_max=10)
+plt.show()
