@@ -171,6 +171,7 @@ def _balance_blocks(poly_idxs, intersection_counts):
 @torch.no_grad()
 def generate_polys(net, x_min, x_max, y_min, y_max):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    net = net.to(device)
     torch.set_default_device(device)
     
     dbg_print(f"using {device}.")
