@@ -21,7 +21,7 @@ def plotPolys(net,ax = None, coloredLines = False, x_min=-10, x_max=10, y_min=-1
     else:
         _computePolys(net, x_min, x_max, y_min, y_max)        
         if coloredLines:
-            lines, layer_labels = getLinesWithLabels(net)
+            lines, layer_labels = getLinesWithLabels(net,x_min, x_max, y_min, y_max)
             N = max(layer_labels)        
             color_pallet = plt.get_cmap('hsv')(np.linspace(0, 1, N+1))
             line_colors = [color_pallet[i] for i in layer_labels]            

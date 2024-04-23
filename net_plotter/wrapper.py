@@ -3,7 +3,7 @@ from ctypes import c_double, c_int32
 import numpy as np
 import os
 import torch
-from .cuda_wrapper import generate_polys as _generate_polys_cuda, poly_idxs_to_lines as _poly_to_lines_cuda, poly_idxs_to_polys as _generate_polys_cuda
+from .cuda_wrapper import generate_polys as _generate_polys_cuda, poly_idxs_to_lines as _poly_to_lines_cuda, poly_idxs_to_polys as _poly_idxs_to_polys
 
 # Load the shared library
 lib_name = 'level_finder.so'
@@ -97,12 +97,12 @@ def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10, progress_bar=Fa
 
 
 # returns the generated lines as a numpy array and the layers the line corresponds to as a numpy array
-def getLines(net):
+def getLines(net,x_min, x_max, y_min, y_max):
     if torch.cuda.is_available():
-        points, poly_idxs =_generate_polys_cuda(net, -10, 10, -10, 10)
+        points, poly_idxs =_generate_polys_cuda(net, x_min, x_max, y_min, y_max)
         lines = _poly_to_lines_cuda(points, poly_idxs)
     else:
-        _computePolys(net)
+        _computePolys(net, x_min, x_max, y_min, y_max)
         num_polys = my_library.getPolyCount()
         # Retrieve the line array from the C++ library
         polySizes = np.empty((num_polys), dtype=np.int32)
@@ -116,20 +116,20 @@ def getLines(net):
             for label in layer_labels_buf:
                 layer_labels.append(label)
         
-    lines = []
-    for poly in polys:
-        # Adding line segments for each edge in the polygon
-        for i in range(len(poly)):
-            p1 = poly[i]
-            p2 = poly[(i + 1) % len(poly)]  # Ensures the last point connects back to the first
-            lines.append((p1, p2))
+        lines = []
+        for poly in polys:
+            # Adding line segments for each edge in the polygon
+            for i in range(len(poly)):
+                p1 = poly[i]
+                p2 = poly[(i + 1) % len(poly)]  # Ensures the last point connects back to the first
+                lines.append((p1, p2))
     return lines
 
 
-def getLinesWithLabels(net):
+def getLinesWithLabels(net, x_min, x_max, y_min, y_max):
     if torch.cuda.is_available():
         print(Warning("CUDA is available not supported yet with labeled lines."))
-    _computePolys(net)
+    _computePolys(net, x_min, x_max, y_min, y_max)
     num_polys = my_library.getPolyCount()
     # Retrieve the line array from the C++ library
     polySizes = np.empty((num_polys), dtype=np.int32)
@@ -153,12 +153,12 @@ def getLinesWithLabels(net):
     return lines,layer_labels
 
 
-def getPolys(net):
+def getPolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
     if torch.cuda.is_available():
-        points, poly_idxs =_generate_polys_cuda(net, -10, 10, -10, 10)
-        polys = _generate_polys_cuda(points, poly_idxs)
+        points, poly_idxs =_generate_polys_cuda(net, x_min, x_max, y_min, y_max)
+        polys = _poly_idxs_to_polys(points, poly_idxs)
     else:
-        _computePolys(net)
+        _computePolys(net, x_min, x_max, y_min, y_max)
         num_polys = my_library.getPolyCount()
         # Retrieve the line array from the C++ library
         polySizes = np.empty((num_polys), dtype=np.int32)
