@@ -26,7 +26,7 @@ def plotPolys(net,ax = None, coloredLines = False, x_min=-10, x_max=10, y_min=-1
             color_pallet = plt.get_cmap('hsv')(np.linspace(0, 1, N+1))
             line_colors = [color_pallet[i] for i in layer_labels]            
         else:
-            lines = getLines(net,call_computePolys=False)            
+            lines = getLines(net, x_min, x_max, y_min, y_max)            
             line_colors = 'black'
     
     line_segments = [((line[0][0], line[0][1]), (line[1][0], line[1][1])) for line in lines]
