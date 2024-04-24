@@ -1,6 +1,20 @@
 import torch
 from copy import deepcopy
 
+# define a wrapper layer, that performs the embedding of the linear space followed by the original layer
+class Embedding_Space_Layer(torch.nn.Module):
+    def __init__(self, linear_space, orig_layer, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.linear_space = linear_space
+        self.orig_layer = orig_layer
+
+    def forward(self, x):
+        return self.orig_layer.forward(self.linear_space.embed(x))
+        
+    def __call__(self, x):
+        return self.forward(x)
+
+
 class Linear_Space():
     def __init__(self, mean, directions):
         self.mean = mean
@@ -9,25 +23,37 @@ class Linear_Space():
     def project(self, x):
         return ((x - self.mean)@self.directions.T)
     
+    def embed(self, x):        
+        y1 = x[...,1] * self.directions[None,1,...] + self.mean[None,...]
+        y2 = x[...,0] * self.directions[None,0,...] + self.mean[None,...]
+        y = y1 + y2
+        return y
+
+    
     # empedd the linear space into the network input domain to reduce the dimensionality of the input
     def project_network(self, net):
         net = deepcopy(net)
-        assert isinstance(net[0], torch.nn.Linear), "First layer must be a linear layer for project_network to work"
+        if(isinstance(net[0], torch.nn.Linear)):
 
-        linear_layer = net[0]
-        if net[0].bias is not None:
-            linear_layer.bias.data = net[0].bias.data - (net[0].weight @ self.mean).squeeze()
-        linear_layer.weight.data = net[0].weight.data @ self.directions.T
+            linear_layer = net[0]
+            if net[0].bias is not None:
+                linear_layer.bias.data = net[0].bias.data - (net[0].weight @ self.mean).squeeze()
+            linear_layer.weight.data = net[0].weight.data @ self.directions.T
 
-        net[0] = torch.nn.Linear(2, linear_layer.out_features)
-        net[0].weight.data = linear_layer.weight.data
-        net[0].bias.data = linear_layer.bias.data
+            net[0] = torch.nn.Linear(2, linear_layer.out_features)
+            net[0].weight.data = linear_layer.weight.data
+            net[0].bias.data = linear_layer.bias.data
+        
+        else:
+            net = torch.nn.Sequential(Embedding_Space_Layer(self, net[0]), *net[1:])
         
         return net
     
 
 # perform a linear regression on the given samples
 def linear_space_from_samples(samples):
+    samples_shape = samples.shape
+    samples = samples.view(samples_shape[0], -1)
     mean = torch.mean(samples, dim=0)
     centered_data = samples - mean
 
@@ -42,6 +68,9 @@ def linear_space_from_samples(samples):
     directions = directions.real.T
     directions /= scalings[:,None]
     directions = directions @ centered_data
+
+    directions = directions.view(-1,samples_shape[1], samples_shape[2], samples_shape[3]).to(samples.device)
+    mean = mean.view(samples_shape[1], samples_shape[2], samples_shape[3]).to(samples.device)
     return Linear_Space(mean, directions)
 
 

@@ -181,7 +181,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
     poly_idxs = torch.tensor((_set_polygone(0, 4)), dtype=torch.int32).reshape(1) 
     
     # helper variables
-    hidden_layer_count = len([1 for layer in net if isinstance(layer, torch.nn.Linear)]) - 1
+    hidden_layer_count = len([1 for layer in net[1:] if isinstance(layer, torch.nn.Linear) or isinstance(layer, torch.nn.Conv2d) or isinstance(layer, torch.nn.Conv1d) or isinstance(layer,torch.nn.Conv3d)])
 
     # generate polys
     for h in range(hidden_layer_count):
