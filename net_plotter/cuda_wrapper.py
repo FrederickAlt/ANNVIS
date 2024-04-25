@@ -197,12 +197,14 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             dbg_print("evaluating points")            
             with torch.autocast(device_type="cuda"):
                 values = net[:1 + h*2+bn](points)
+            values = values.view(len(points), -1)
             layer_width = values.shape[1]
 
 
             dbg_print("calculating intersections of")            
             intersection_counts = torch.empty(len(poly_idxs), dtype=torch.int16)
             more_lines = intersect_counter(poly_idxs,points, values, intersection_counts, layer_width)
+            print(intersection_counts)
                 
 
             # TODO maybe find intersections should stop after batchsize is reached

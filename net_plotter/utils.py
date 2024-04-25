@@ -23,9 +23,12 @@ class Linear_Space():
     def project(self, x):
         return ((x - self.mean)@self.directions.T)
     
-    def embed(self, x):        
-        y1 = x[...,1] * self.directions[None,1,...] + self.mean[None,...]
-        y2 = x[...,0] * self.directions[None,0,...] + self.mean[None,...]
+    def embed(self, x):
+        x= x.view(-1,2)
+        x1 = x[:,0].view(-1,1,1,1)
+        x2 = x[:,1].view(-1,1,1,1)        
+        y1 = x1 * self.directions[None,0,...] + self.mean[None,...]
+        y2 = x2 * self.directions[None,1,...] + self.mean[None,...]
         y = y1 + y2
         return y
 
