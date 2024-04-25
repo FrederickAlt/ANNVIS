@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 import matplotlib.pyplot as plt
 import numpy as np
-from net_plotter import project_to_2d,linear_space_from_samples, generate_polys_cuda, get_volumes,mark_used_points
+from net_plotter import project_to_2d,linear_space_from_samples, generate_polys_cuda, get_volumes,mark_used_points,weighted_volume
 
 def plot_loghist(x, bins):
   hist, bins = np.histogram(x, bins=bins)
@@ -34,6 +34,7 @@ samples = torch.randn(3, 3, 32, 32).to('cuda')
 # project the network to 2d
 lin_space = linear_space_from_samples(samples)
 net = project_to_2d(net, lin_space).to('cuda')
+proj_samples = lin_space.project(samples)
 
 # This plots the networks polys using cuda if available
 points,poly_idx = generate_polys_cuda(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
@@ -49,3 +50,5 @@ plt.hist(volumes, bins=[0] + [1.2**(i-200) for i in range(200)])
 ax = plt.gca()
 ax.set_xscale('log',base=1.5)
 plt.show()
+
+print(weighted_volume(points.astype(np.float32), poly_idx, proj_samples.cpu().numpy().astype(np.float32)))

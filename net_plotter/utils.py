@@ -21,7 +21,7 @@ class Linear_Space():
         self.directions = directions
     
     def project(self, x):
-        return ((x - self.mean)@self.directions.T)
+        return ((x - self.mean).view(x.shape[0], -1)@self.directions.view(2,-1).T)
     
     def embed(self, x):
         x= x.view(-1,2)
