@@ -6,14 +6,18 @@ import time
 
 # Hyperparameters
 BATCH_SIZE = 20
-DEBUG = False
+DEBUG = True
 COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 128
 CUTTING_LINES_BINS = 12
 POINTS_SPARE_MEMORY = 1
 
+if DEBUG:
+    print("loading debug lib")
+    dll = ctypes.CDLL("./intersect_count_dbg.so")
+else:
+    dll = ctypes.CDLL("./intersect_count.so")
 
-dll = ctypes.CDLL("./intersect_count.so")
 c_intersect_counter = dll.calc_poly_intersection_count
 c_intersect_counter_vect = dll.calc_poly_intersection_count_vect
 
@@ -25,7 +29,10 @@ def intersect_counter(poly_idxs, points, values, intersection_counts, layer_widt
     points = ctypes.c_void_p(points.data_ptr())
     return c_intersect_counter_vect(poly_idxs, values, intersection_counts_ptr, layer_width, poly_count, COUNTER_BLOCKSIZE, BATCH_SIZE)
 
-cutting_dll = ctypes.CDLL("./poly_cutter.so")
+if DEBUG:
+    cutting_dll = ctypes.CDLL("./poly_cutter_dbg.so")
+else:
+    cutting_dll = ctypes.CDLL("./poly_cutter.so")
 c_cutting_kernel = cutting_dll.cut_polys
 
 # intersection count starts at first cut poly
