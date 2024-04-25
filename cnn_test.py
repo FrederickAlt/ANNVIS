@@ -29,8 +29,6 @@ samples = torch.randn(3, 3, 32, 32).to('cuda')
 lin_space = linear_space_from_samples(samples)
 net = project_to_2d(net, lin_space).to('cuda')
 
-print(net(torch.ones(1,2).to('cuda')))
-
 # This plots the networks polys using cuda if available
 plotPolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
 plt.show()

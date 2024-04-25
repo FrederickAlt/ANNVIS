@@ -6,7 +6,7 @@ import time
 
 # Hyperparameters
 BATCH_SIZE = 20
-DEBUG = True
+DEBUG = False
 COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 128
 CUTTING_LINES_BINS = 12
@@ -99,12 +99,10 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
      
     zero_poly_start = bin_edge_offsets[0].item()
     process_poly_count = (bin_edge_offsets[bin_count] - zero_poly_start).item()
-    dbg_print("begin cutting polygons")
-    t = time.time()
+    dbg_print("begin cutting polygons")    
     c_cutting_kernel(d_new_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, 
                      zero_poly_start,process_poly_count, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE)
-
-    dbg_print("cutting took: ", time.time()-t)
+    
     dbg_print("removing empty poly's")    
     poly_idxs = new_poly_idxs[new_poly_idxs!=-1].contiguous() # remove the empty poly's
     
@@ -211,8 +209,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             dbg_print("calculating intersections of")            
             intersection_counts = torch.empty(len(poly_idxs), dtype=torch.int16)
             more_lines = intersect_counter(poly_idxs,points, values, intersection_counts, layer_width)
-            print(intersection_counts)
-                
+                            
 
             # TODO maybe find intersections should stop after batchsize is reached
             if DEBUG:
