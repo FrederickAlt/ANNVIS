@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 import torch
 import ctypes
-import time
-
+import numpy as np
+from numba import jit
 
 # Hyperparameters
 BATCH_SIZE = 20
@@ -257,3 +257,36 @@ def poly_idxs_to_polys(points,poly_idxs):
         for i in range(length):
             polys[-1].append(points[start + i])
     return polys
+
+
+@jit('void(float32[:,:], int32[:], float32[:])')
+def get_volumes(points, poly_idxs, volumes):
+    for i in range(len(poly_idxs)):
+        start = poly_idxs[i] >> 5
+        length = (poly_idxs[i] & 0b11111) + 3
+        volume = 0
+        mean = np.zeros(2,dtype=np.float32)
+        for j in range(length):
+            mean += points[start + j]/length
+        for j in range(length):
+            p1 = points[start + j]
+            p2 = points[start + (j+1)%length]
+            p3 = mean
+            v1 = p1 - p2
+            v2 = p3 - p1
+            width = np.linalg.norm(v1)
+            v1 = v1 / width
+            v_orth = v2 - np.dot(v2,v1) * v1
+            h = np.linalg.norm(v_orth)
+            volume += h * width / 2
+
+        volumes[i] = volume
+        
+
+@jit('void(float32[:,:], int32[:], int32[:])')
+def mark_used_points(points,poly_idxs, used_mask):
+    for i in range(len(poly_idxs)):
+        start = poly_idxs[i] >> 5
+        length = (poly_idxs[i] & 0b11111) + 3
+        for j in range(length):
+            used_mask[start + j] = 1
