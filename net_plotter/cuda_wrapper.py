@@ -235,6 +235,14 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
     torch.set_default_device('cpu')
     return points.cpu().numpy(), poly_idxs.cpu().numpy()
     
+def plot_polys(points, poly_idxs):
+    import matplotlib.pyplot as plt
+    lines = poly_idxs_to_lines(points,poly_idxs)
+    for i,line in enumerate(lines):
+        plt.plot([line[0][0].cpu(),line[1][0].cpu()],[line[0][1].cpu(),line[1][1].cpu()], label=f"line {i}")
+    plt.legend()
+    plt.show()
+
 
 def poly_idxs_to_lines(points,poly_idxs):
     lines = []
@@ -259,7 +267,7 @@ def poly_idxs_to_polys(points,poly_idxs):
     return polys
 
 
-@jit('void(float32[:,:], int32[:], float32[:])')
+#@jit('void(float32[:,:], int32[:], float32[:])')
 def get_volumes(points, poly_idxs, volumes):
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
@@ -283,42 +291,26 @@ def get_volumes(points, poly_idxs, volumes):
         volumes[i] = volume
 
 
-@jit('float32(float32[:,:], int32[:], float32[:,:])')
-def weighted_volume(points, poly_idxs, samples):
-    total_vol = 0
+#@jit('float32(float32[:,:], int32[:], float32[:,:])')
+def weighted_poly_count(points, poly_idxs, samples, EPSILON=1e-5):
+    weighted_count = 0
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
         length = (poly_idxs[i] & 0b11111) + 3
-        min_dist = np.inf
-        for n in range(len(samples)):
-            for j in range(length):
-                p = points[start + j]
-                dist = np.linalg.norm(p - samples[n])
-                if dist < min_dist:
-                    min_dist = dist
-        
-        min_dist = max(1e-5,min_dist)
-        weight = 2.71828182845904523536028747135266249775724709369995**(-min_dist**2)
-        volume = 0
-        mean = np.zeros(2,dtype=np.float32)
+        mid_point = np.zeros(2,dtype=np.float32)
         for j in range(length):
-            mean += points[start + j]/length
-        for j in range(length):
-            p1 = points[start + j]
-            p2 = points[start + (j+1)%length]
-            p3 = mean
-            v1 = p1 - p2
-            v2 = p3 - p1
-            width = np.linalg.norm(v1)
-            v1 = v1 / width
-            v_orth = v2 - np.dot(v2,v1) * v1
-            h = np.linalg.norm(v_orth)
-            volume += h * width / 2 * weight
+            mid_point += points[start + j]/length
 
-        if not np.isnan(volume):
-            total_vol += volume
+        min_dist = np.inf        
+        for n in range(len(samples)):
+            dist = np.linalg.norm(mid_point - samples[n])
+            min_dist = min(min_dist,dist)
+        
+        min_dist = max(EPSILON,min_dist)
+        weight = 2.71828182845904523536028747135266249775724709369995**(-min_dist**2)        
+        weighted_count += weight
             
-    return total_vol
+    return weighted_count
     
         
 
