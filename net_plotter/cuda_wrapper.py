@@ -203,6 +203,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             with torch.autocast(device_type="cuda"):
                 values = net[:1 + h*2+bn](points)
             values = values.view(len(points), -1)
+            values = values.contiguous()
             layer_width = values.shape[1]
 
 

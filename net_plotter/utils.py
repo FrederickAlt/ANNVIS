@@ -58,10 +58,10 @@ def linear_space_from_samples(samples):
     sorted_indices = torch.argsort(eigenvalues.real, descending=True)
     scalings = eigenvalues.real[sorted_indices[:2]]
     directions = eigenvectors[:, sorted_indices[:2]].T
-    directions = directions.to(torch.float) @ samples
+    directions = directions.to(torch.float) @ centered_data
 
-    directions = directions.view(-1,samples_shape[1], samples_shape[2], samples_shape[3]).to(samples.device)
-    mean = mean.view(samples_shape[1], samples_shape[2], samples_shape[3]).to(samples.device)
+    directions = directions.view(-1,*samples_shape[1:]).to(samples.device)
+    mean = mean.view(*samples_shape[1:]).to(samples.device)
     return Linear_Space(mean, directions, scalings)
 
 
