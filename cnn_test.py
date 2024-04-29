@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 import matplotlib.pyplot as plt
 import numpy as np
-from net_plotter import project_to_2d,linear_space_from_samples, generate_polys_cuda, get_volumes,mark_used_points,weighted_volume
+from net_plotter import project_to_2d,linear_space_from_samples, generate_polys_cuda, get_volumes,used_points_count,density_around_samples
 
 def plot_loghist(x, bins):
   hist, bins = np.histogram(x, bins=bins)
@@ -52,9 +52,8 @@ plt.show()
 # This plots the networks polys using cuda if available
 points,poly_idx = generate_polys_cuda(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
 
-used_mask = np.zeros(len(points), dtype=np.int32)
-mark_used_points(points.astype(np.float32), poly_idx, used_mask)
-print(len(points) - used_mask.sum())
+used_points = used_points_count(poly_idx, len(points))
+print(f"unused_points = {1-used_points/len(points):.3f}%")
 
 volumes = -np.ones(len(points), dtype=np.float32)
 get_volumes(points.astype(np.float32), poly_idx,volumes)
@@ -64,4 +63,4 @@ ax = plt.gca()
 ax.set_xscale('log',base=1.5)
 plt.show()
 
-print(weighted_volume(points.astype(np.float32), poly_idx, proj_samples.cpu().numpy().astype(np.float32)))
+print(density_around_samples(points.astype(np.float32), poly_idx, proj_samples.cpu().numpy().astype(np.float32)))

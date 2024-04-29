@@ -3,7 +3,7 @@ from ctypes import c_double, c_int32
 import numpy as np
 import os
 import torch
-from .cuda_wrapper import generate_polys as _generate_polys_cuda, poly_idxs_to_lines as _poly_to_lines_cuda, poly_idxs_to_polys as _poly_idxs_to_polys,weighted_volume
+from .cuda_wrapper import generate_polys as _generate_polys_cuda, poly_idxs_to_lines as _poly_to_lines_cuda, poly_idxs_to_polys as _poly_idxs_to_polys
 
 # Load the shared library
 lib_name = 'level_finder.so'

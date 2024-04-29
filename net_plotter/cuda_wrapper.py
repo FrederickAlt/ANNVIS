@@ -284,48 +284,38 @@ def get_volumes(points, poly_idxs, volumes):
 
 
 @jit('float32(float32[:,:], int32[:], float32[:,:])')
-def weighted_volume(points, poly_idxs, samples):
-    total_vol = 0
+def density_around_samples(points, poly_idxs, samples):
+    EPSILON=1e-5
+
+    total_density = 0
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
         length = (poly_idxs[i] & 0b11111) + 3
-        min_dist = np.inf
-        for n in range(len(samples)):
-            for j in range(length):
-                p = points[start + j]
-                dist = np.linalg.norm(p - samples[n])
-                if dist < min_dist:
-                    min_dist = dist
-        
-        min_dist = max(1e-5,min_dist)
-        weight = 2.71828182845904523536028747135266249775724709369995**(-min_dist**2)
-        volume = 0
-        mean = np.zeros(2,dtype=np.float32)
-        for j in range(length):
-            mean += points[start + j]/length
-        for j in range(length):
-            p1 = points[start + j]
-            p2 = points[start + (j+1)%length]
-            p3 = mean
-            v1 = p1 - p2
-            v2 = p3 - p1
-            width = np.linalg.norm(v1)
-            v1 = v1 / width
-            v_orth = v2 - np.dot(v2,v1) * v1
-            h = np.linalg.norm(v_orth)
-            volume += h * width / 2 * weight
 
-        if not np.isnan(volume):
-            total_vol += volume
-            
-    return total_vol
+        mean_point = np.zeros(2,dtype=np.float32)   
+        for j in range(length):
+            mean_point += points[start + j] / length
+
+        min_dist = np.inf
+        for j in range(len(samples)):
+            dist = np.linalg.norm(mean_point - samples[j])
+            if dist < min_dist:
+                min_dist = dist
+
+        total_density += 1 / (min_dist + EPSILON)
+
+    return total_density
     
         
 
-@jit('void(float32[:,:], int32[:], int32[:])')
-def mark_used_points(points,poly_idxs, used_mask):
+@jit('int32(int32[:], int32)')
+def used_points_count(poly_idxs, length):
+    used_mask = np.zeros(length, dtype=np.int32)
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
         length = (poly_idxs[i] & 0b11111) + 3
         for j in range(length):
             used_mask[start + j] = 1
+
+    return used_mask.sum()
+    
