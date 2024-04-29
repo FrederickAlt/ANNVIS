@@ -13,35 +13,24 @@ def plot_loghist(x, bins):
   plt.xscale('log')
 
 # Define the network as a convolutional network with striding and no pooling
-# net = nn.Sequential(
-#             # First convolutional layer with striding
-#             nn.Conv2d(in_channels=3, out_channels=16, kernel_size=3, stride=2, padding=1),
-#             nn.ReLU(),
-#             # Second convolutional layer with striding
-#             nn.Conv2d(in_channels=16, out_channels=32, kernel_size=3, stride=2, padding=1),
-#             nn.ReLU(),
-#             # Third convolutional layer with striding
-#             nn.Conv2d(in_channels=32, out_channels=64, kernel_size=3, stride=2, padding=1),
-#             nn.ReLU(),
-#             # flatten the output of the convolutional layers
-#             nn.Flatten(),
-#             # Fully connected layer
-#             nn.Linear(64 * 4 * 4, 1)
-#         )
-
-# samples = torch.randn(3, 3, 32, 32).to('cuda')
-
 net = nn.Sequential(
-  nn.Linear(10, 256),
-  nn.ReLU(),
-  nn.Linear(256, 256),
-  nn.ReLU(),
-  nn.Linear(256, 256),
-  nn.ReLU(),
-  nn.Linear(256, 1)
-).to('cuda')
+            # First convolutional layer with striding
+            nn.Conv2d(in_channels=3, out_channels=16, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+            # Second convolutional layer with striding
+            nn.Conv2d(in_channels=16, out_channels=32, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+            # Third convolutional layer with striding
+            nn.Conv2d(in_channels=32, out_channels=64, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+            # flatten the output of the convolutional layers
+            nn.Flatten(),
+            # Fully connected layer
+            nn.Linear(64 * 4 * 4, 1)
+        )
 
-samples = torch.randn(3, 10).to('cuda')
+samples = torch.randn(3, 3, 32, 32).to('cuda')
+
 
 # project the network to 2d
 lin_space = linear_space_from_samples(samples)
@@ -61,15 +50,10 @@ plt.scatter(proj_samples.cpu().numpy()[:, 0], proj_samples.cpu().numpy()[:, 1], 
 plt.show()
 
 
-# This plots the networks polys using cuda if available
+# This generates the polygons
 points,poly_idx = generate_polys_cuda(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
 
-used_points = used_points_count(poly_idx, len(points))
-print(f"unused_points = {1-used_points/len(points):.3f}%")
-
-volumes = -np.ones(len(points), dtype=np.float32)
-get_volumes(points.astype(np.float32), poly_idx,volumes)
-volumes = volumes[volumes >= 0]
+volumes = get_volumes(points.astype(np.float32), poly_idx)
 plt.hist(volumes, bins=[0] + [1.2**(i-200) for i in range(200)])
 ax = plt.gca()
 ax.set_xscale('log',base=1.5)

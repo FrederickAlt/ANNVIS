@@ -259,8 +259,9 @@ def poly_idxs_to_polys(points,poly_idxs):
     return polys
 
 
-@jit('void(float32[:,:], int32[:], float32[:])')
-def get_volumes(points, poly_idxs, volumes):
+@jit('float32[:](float32[:,:], int32[:])')
+def get_volumes(points, poly_idxs):
+    volumes = -np.ones(len(poly_idxs), dtype=np.float32)
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
         length = (poly_idxs[i] & 0b11111) + 3
@@ -279,8 +280,14 @@ def get_volumes(points, poly_idxs, volumes):
             v_orth = v2 - np.dot(v2,v1) * v1
             h = np.linalg.norm(v_orth)
             volume += h * width / 2
+            if(h * width / 2 == 0):
+                print("zero volume")
+                for point in points[start:start+length]:
+                    print(point)
 
         volumes[i] = volume
+
+    return volumes
 
 
 @jit('float32(float32[:,:], int32[:], float32[:,:])')
