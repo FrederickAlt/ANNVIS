@@ -36,6 +36,19 @@ lin_space = linear_space_from_samples(samples)
 net = project_to_2d(net, lin_space).to('cuda')
 proj_samples = lin_space.project(samples)
 
+# plot the network with its samples
+X = np.linspace(-1, 1, 100)
+Y = np.linspace(-1, 1, 100)
+X, Y = np.meshgrid(X, Y)
+XY = np.stack([X, Y], axis=-1)
+XY = torch.tensor(XY, dtype=torch.float32).to('cuda')
+Z = net(XY).cpu().detach().numpy()
+Z = Z.reshape(100, 100)
+plt.contourf(X, Y, Z, levels=100)
+plt.scatter(proj_samples.cpu().numpy()[:, 0], proj_samples.cpu().numpy()[:, 1], c='r')
+plt.show()
+
+
 # This plots the networks polys using cuda if available
 points,poly_idx = generate_polys_cuda(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
 

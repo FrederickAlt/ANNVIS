@@ -16,12 +16,15 @@ class Embedding_Space_Layer(torch.nn.Module):
 
 
 class Linear_Space():
-    def __init__(self, mean, directions):
+    def __init__(self, mean, directions, scalings):
         self.mean = mean
         self.directions = directions
+        self.scalings = scalings
     
     def project(self, x):
-        return ((x - self.mean).view(x.shape[0], -1)@self.directions.view(2,-1).T)
+        x = (x - self.mean).view(x.shape[0], -1)@self.directions.view(2,-1).T
+        x = x / self.scalings
+        return x
     
     def embed(self, x):
         x= x.view(-1,2)
@@ -74,8 +77,7 @@ def linear_space_from_samples(samples):
 
     directions = directions.view(-1,samples_shape[1], samples_shape[2], samples_shape[3]).to(samples.device)
     mean = mean.view(samples_shape[1], samples_shape[2], samples_shape[3]).to(samples.device)
-    return Linear_Space(mean, directions)
-
+    return Linear_Space(mean, directions, scalings)
 
 
 def generate_random_linear_space(net):
