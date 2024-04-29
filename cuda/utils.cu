@@ -178,4 +178,8 @@ __device__ bool is_poly_healthy(poly_idx poly_ref, h_point* points){
     }
     return true;
 }
+
+__device__ bool unreferenced_points_check(h_point* points, poly_idx* poly_idxs, u_int32_t poly_start, u_int32_t poly_end, u_int32_t point_start, u_int32_t point_end){
+    
+}
 #endif

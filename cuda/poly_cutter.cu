@@ -313,7 +313,7 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
         D(CUDA_PRINTF("\033[31mWARNING: no lines to cut for poly %u at address %p\033[0m\n", glob_idx, &initial_poly);)
         goto pre_exit;
     }
-    
+        
     
     while(true){
         while(!poly_found){
