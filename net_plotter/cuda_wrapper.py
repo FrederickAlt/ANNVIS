@@ -319,3 +319,14 @@ def used_points_count(poly_idxs, length):
 
     return used_mask.sum()
     
+
+@jit('int32[:](int32[:], int32)')
+def used_points_mask(poly_idxs, length):
+    used_mask = np.zeros(length, dtype=np.int32)
+    for i in range(len(poly_idxs)):
+        start = poly_idxs[i] >> 5
+        length = (poly_idxs[i] & 0b11111) + 3
+        for j in range(length):
+            used_mask[start + j] = 1
+
+    return used_mask

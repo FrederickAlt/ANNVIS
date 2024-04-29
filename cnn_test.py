@@ -13,23 +13,35 @@ def plot_loghist(x, bins):
   plt.xscale('log')
 
 # Define the network as a convolutional network with striding and no pooling
-net = nn.Sequential(
-            # First convolutional layer with striding
-            nn.Conv2d(in_channels=3, out_channels=16, kernel_size=3, stride=2, padding=1),
-            nn.ReLU(),
-            # Second convolutional layer with striding
-            nn.Conv2d(in_channels=16, out_channels=32, kernel_size=3, stride=2, padding=1),
-            nn.ReLU(),
-            # Third convolutional layer with striding
-            nn.Conv2d(in_channels=32, out_channels=64, kernel_size=3, stride=2, padding=1),
-            nn.ReLU(),
-            # flatten the output of the convolutional layers
-            nn.Flatten(),
-            # Fully connected layer
-            nn.Linear(64 * 4 * 4, 1)
-        )
+# net = nn.Sequential(
+#             # First convolutional layer with striding
+#             nn.Conv2d(in_channels=3, out_channels=16, kernel_size=3, stride=2, padding=1),
+#             nn.ReLU(),
+#             # Second convolutional layer with striding
+#             nn.Conv2d(in_channels=16, out_channels=32, kernel_size=3, stride=2, padding=1),
+#             nn.ReLU(),
+#             # Third convolutional layer with striding
+#             nn.Conv2d(in_channels=32, out_channels=64, kernel_size=3, stride=2, padding=1),
+#             nn.ReLU(),
+#             # flatten the output of the convolutional layers
+#             nn.Flatten(),
+#             # Fully connected layer
+#             nn.Linear(64 * 4 * 4, 1)
+#         )
 
-samples = torch.randn(3, 3, 32, 32).to('cuda')
+# samples = torch.randn(3, 3, 32, 32).to('cuda')
+
+net = nn.Sequential(
+  nn.Linear(10, 25),
+  nn.ReLU(),
+  nn.Linear(25, 25),
+  nn.ReLU(),
+  nn.Linear(25, 25),
+  nn.ReLU(),
+  nn.Linear(25, 1)
+).to('cuda')
+
+samples = torch.randn(3, 10).to('cuda')
 
 # project the network to 2d
 lin_space = linear_space_from_samples(samples)

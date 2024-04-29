@@ -75,8 +75,8 @@ def linear_space_from_samples(samples):
     directions /= scalings[:,None]
     directions = directions @ centered_data
 
-    directions = directions.view(-1,samples_shape[1], samples_shape[2], samples_shape[3]).to(samples.device)
-    mean = mean.view(samples_shape[1], samples_shape[2], samples_shape[3]).to(samples.device)
+    directions = directions.view(-1,*samples_shape[1:]).to(samples.device)
+    mean = mean.view(*samples_shape[1:]).to(samples.device)
     return Linear_Space(mean, directions, scalings)
 
 
