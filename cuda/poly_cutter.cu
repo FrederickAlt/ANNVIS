@@ -78,7 +78,8 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
     poly_idx_a.set_start(++last_point_offset);
     points[last_point_offset] = a;
     poly_idx_a.set_len(len_a);
-    for(u_int8_t i = (before_a + 1)%old_poly_len; ; i = (i+1)%old_poly_len){        
+    for(u_int8_t i = (before_a + 1)%old_poly_len; ; i = (i+1)%old_poly_len){     
+        D(CUDA_PRINTF("i=%u, last_point_offset=%u\n", i, last_point_offset+1));   
         // copy the underlying points to the end
         points[++last_point_offset] = points[old_poly_start + i];
         
@@ -106,6 +107,7 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, h_point* points, poly_
     //copy polygon b in the old location
     for(u_int8_t i = 0; i < len_b; i++){
         points[poly_b_start + i] = points[temp_start + i];
+        points[temp_start + i].invalidate();
     }
 
     
@@ -150,7 +152,7 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, h_point* 
     for(u_int16_t i = 0; i < poly_ref.get_len(); i++){
         point src = point_from(points[poly_ref.get_start() + i]); // where the line originates from
         point dest = point_from(points[poly_ref.get_start() + (i+1)%poly_ref.get_len()]); // where it goes to
-        edge e = line_from_points(src, dest);
+        edge e = edge_from_points(src, dest);
         
         // check if the line intersects the edge
         float t = find_edge_intersection(e, cutting_line);
@@ -270,10 +272,10 @@ __device__ inline bool find_next_intersected_poly(h_point* points,half* values, 
 
 __device__ inline void deepcopy_initial_poly(poly_idx &poly_ref, h_point* points, poly_idx* poly_idxs, u_int32_t &last_poly_offset, u_int32_t &last_point_offset){
     poly_idx &new_poly = poly_idxs[last_poly_offset];
-    new_poly.set_start(last_point_offset);
+    new_poly.set_start(last_point_offset+1);
     new_poly.set_len(poly_ref.get_len());
     for(u_int8_t i = 0; i < poly_ref.get_len(); i++){
-        points[last_point_offset++] = points[poly_ref.get_start() + i];
+        points[++last_point_offset] = points[poly_ref.get_start() + i];
     }
 }
 
@@ -295,7 +297,7 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
 
     D(CUDA_PRINTF("starting cutting poly %u with points_offsets=(%u,%u), new_poly_offsets=(%u,%u),\n", glob_idx, points_offsets[glob_idx], points_offsets[glob_idx+1], new_poly_offsets[glob_idx], new_poly_offsets[glob_idx+1]);)
     
-    u_int32_t last_point_offset = points_offsets[glob_idx]; // pointer to the last point in the point buffer for this thread (increased at every insertion)    
+    u_int32_t last_point_offset = points_offsets[glob_idx] -1; // pointer to the last point in the point buffer for this thread (increased at every insertion)    
     u_int32_t last_poly_offset = new_poly_offsets[glob_idx]; // the index of the last polygon
     u_int32_t first_poly_offset = last_poly_offset; // the index of the first polygon
     u_int32_t first_point_offset = last_point_offset; // the index of the first point
@@ -316,6 +318,15 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
         
     
     while(true){
+        #if DEBUG
+        // if(!unreferenced_points_check(points, poly_idxs, new_poly_offsets[glob_idx], new_poly_offsets[glob_idx+1], points_offsets[glob_idx], points_offsets[glob_idx+1])){
+        //     CUDA_PRINTF("\033[31mERROR: unreferenced points found\033[0m\n");
+        //     print_valid_point_idxs(points, points_offsets[glob_idx], points_offsets[glob_idx+1]);            
+        //     assert(false);
+        // }
+        // else
+        //     CUDA_PRINTF("no unreferenced points found\n");
+        #endif
         while(!poly_found){
             poly_found = find_next_intersected_poly(points, values, points_offsets, poly_idxs, layer_width, last_poly_offset, cur_poly_offset, last_poly_to_process, intersection);
             if(!poly_found){
@@ -332,11 +343,12 @@ __global__ void poly_cutting_kernel(h_point* points, half* values, u_int32_t *po
             }
         }                                     
                 
-        D(CUDA_PRINTF("------------------------------------------- cutting poly ----------------------------\n");)
+        D(CUDA_PRINTF("------------------------------------------- cutting poly ----------------------------\n");)        
         cut_poly(poly_idxs[cur_poly_offset], intersection, points, poly_idxs, layer_width, last_poly_offset, last_point_offset, first_point_offset);
         cur_poly_offset++;
         poly_found = false;
 #if DEBUG
+        
         if(last_poly_offset >= new_poly_offsets[glob_idx+1]){
             CUDA_PRINTF("\033[31mERROR: last_poly_offset %u exceeded upper bound %u\033[0m\n", last_poly_offset, new_poly_offsets[glob_idx+1]);
             CUDA_PRINTF("total generated polys: %u from %u intersecting lines.\n", last_poly_offset - new_poly_offsets[glob_idx] + 1, cut_count);

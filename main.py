@@ -309,23 +309,10 @@ if __name__ == "__main__":
     except:
         pass
 
-    num_epochs = 50
-
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    transform = torchvision.transforms.Compose([
-        torchvision.transforms.ToTensor(),
-        torchvision.transforms.Normalize((0.5,), (0.5,))
-    ])
-       
-    train_data = torchvision.datasets.MNIST(root='./data', train=True, download=True, transform=transform)
-    test_data = torchvision.datasets.MNIST(root='./data', train=False, download=True, transform=transform)
-
-    train_loader = torch.utils.data.DataLoader(train_data, batch_size=1024, shuffle=True, num_workers=4, pin_memory = True)
-    test_loader = torch.utils.data.DataLoader(test_data, batch_size=1024, shuffle=False, num_workers=4, pin_memory = True)
-
     net = torch.nn.Sequential(
-        torch.nn.Linear(28*28, 25,bias=False),
+        torch.nn.Linear(2, 25,bias=False),
         torch.nn.BatchNorm1d(25),
         torch.nn.ReLU(),
         torch.nn.Linear(25, 25,bias=False),
@@ -336,129 +323,150 @@ if __name__ == "__main__":
         torch.nn.ReLU(),
         torch.nn.Linear(25, 10),
         torch.nn.Softmax(dim=1)
-    ).to(device)
+    ).to(device)    
 
-    interpolation_samples = []
-    labeles = []        
-    while len(interpolation_samples) < 3:
-        idx = np.random.randint(0, len(train_data))
-        img, label = train_data[idx]
-        img = img.view(28*28).cpu()
-        if label not in labeles:
-            interpolation_samples.append(img)
-            labeles.append(label)
+    points, poly_idxs = generate_polys(net, -1,1,-1,1)
 
-    lin_space = net_plotter.linear_space_from_samples(torch.stack(interpolation_samples))
+    # num_epochs = 50
 
-    criterion = torch.nn.CrossEntropyLoss()
+    # device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    # transform = torchvision.transforms.Compose([
+    #     torchvision.transforms.ToTensor(),
+    #     torchvision.transforms.Normalize((0.5,), (0.5,))
+    # ])
+       
+    # train_data = torchvision.datasets.MNIST(root='./data', train=True, download=True, transform=transform)
+    # test_data = torchvision.datasets.MNIST(root='./data', train=False, download=True, transform=transform)
+
+    # train_loader = torch.utils.data.DataLoader(train_data, batch_size=1024, shuffle=True, num_workers=4, pin_memory = True)
+    # test_loader = torch.utils.data.DataLoader(test_data, batch_size=1024, shuffle=False, num_workers=4, pin_memory = True)
+
+    # net = torch.nn.Sequential(
+    #     torch.nn.Linear(28*28, 25,bias=False),
+    #     torch.nn.BatchNorm1d(25),
+    #     torch.nn.ReLU(),
+    #     torch.nn.Linear(25, 25,bias=False),
+    #     torch.nn.BatchNorm1d(25),
+    #     torch.nn.ReLU(),
+    #     torch.nn.Linear(25, 25,bias=False),
+    #     torch.nn.BatchNorm1d(25),
+    #     torch.nn.ReLU(),
+    #     torch.nn.Linear(25, 10),
+    #     torch.nn.Softmax(dim=1)
+    # ).to(device)
+
+    # interpolation_samples = []
+    # labeles = []        
+    # while len(interpolation_samples) < 3:
+    #     idx = np.random.randint(0, len(train_data))
+    #     img, label = train_data[idx]
+    #     img = img.view(28*28).cpu()
+    #     if label not in labeles:
+    #         interpolation_samples.append(img)
+    #         labeles.append(label)
+
+    # lin_space = net_plotter.linear_space_from_samples(torch.stack(interpolation_samples))
+
+    # criterion = torch.nn.CrossEntropyLoss()
     
-    print("Starting ADAM")
-    lr = tune_lr(net, int(num_epochs/2), torch.optim.Adam)
-    optimizer = torch.optim.Adam(net.parameters(), lr=lr)
-    num_polys_adam = []
-    accs_adam = []
-    for epoch in range(num_epochs):
-        projected_net = net_plotter.project_to_2d(net, lin_space)
-        #projected_samples = lin_space.project(torch.stack(interpolation_samples).to(device)) 
-        points, polys = generate_polys(projected_net, -1,1,-1,1)
-        num_polys_adam.append(len(polys))
+    # print("Starting ADAM")
+    # lr = tune_lr(net, int(num_epochs/2), torch.optim.Adam)
+    # optimizer = torch.optim.Adam(net.parameters(), lr=lr)
+    # num_polys_adam = []
+    # accs_adam = []
+    # for epoch in range(num_epochs):
+    #     projected_net = net_plotter.project_to_2d(net, lin_space)
+    #     #projected_samples = lin_space.project(torch.stack(interpolation_samples).to(device)) 
+    #     points, polys = generate_polys(projected_net, -1,1,-1,1)
+    #     num_polys_adam.append(len(polys))
 
         
-        # with torch.no_grad():
-        #     print(net(torch.stack(interpolation_samples).to(device)).argmax(dim=1))
-        #     print(projected_net(projected_samples.cuda().T.cuda()).argmax(dim=1))
+    #     # with torch.no_grad():
+    #     #     print(net(torch.stack(interpolation_samples).to(device)).argmax(dim=1))
+    #     #     print(projected_net(projected_samples.cuda().T.cuda()).argmax(dim=1))
 
-        # plt.figure()
-        # ax = plt.gca()
-        # plot_network(ax, -1,1,-1,1, projected_net)
-        # plt.scatter(projected_samples[0,:], projected_samples[1,:], c=labeles)
-        # for poly in polys:
-        #     draw_polygon(points, poly, ax)
-        # plt.show()
+    #     # plt.figure()
+    #     # ax = plt.gca()
+    #     # plot_network(ax, -1,1,-1,1, projected_net)
+    #     # plt.scatter(projected_samples[0,:], projected_samples[1,:], c=labeles)
+    #     # for poly in polys:
+    #     #     draw_polygon(points, poly, ax)
+    #     # plt.show()
 
-        for i, (images, labels) in enumerate(train_loader):
-            images = images.view(-1, 28*28).to(device, non_blocking=True)
-            labels = labels.to(device, non_blocking=True)
+    #     for i, (images, labels) in enumerate(train_loader):
+    #         images = images.view(-1, 28*28).to(device, non_blocking=True)
+    #         labels = labels.to(device, non_blocking=True)
 
-            optimizer.zero_grad()
-            outputs = net(images)
-            loss = criterion(outputs, labels)
-            loss.backward()
-            optimizer.step()
+    #         optimizer.zero_grad()
+    #         outputs = net(images)
+    #         loss = criterion(outputs, labels)
+    #         loss.backward()
+    #         optimizer.step()
 
-            if (i+1) % 100 == 0:
-                print(f'Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(train_loader)}], Loss: {loss.item():.4f}, num_polys: {len(num_polys_adam)}')
+    #         if (i+1) % 100 == 0:
+    #             print(f'Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(train_loader)}], Loss: {loss.item():.4f}, num_polys: {len(num_polys_adam)}')
 
-        acc = 0
-        for i, (images, labels) in enumerate(test_loader):
-            images = images.view(-1, 28*28).to(device)
-            labels = labels.to(device)
-            outputs = net(images)
-            acc += torch.sum(torch.argmax(outputs, dim=1) == labels).item()
-        print(f"Accuracy: {acc/len(test_data)}")
-        accs_adam.append(acc/len(test_data))
+    #     acc = 0
+    #     for i, (images, labels) in enumerate(test_loader):
+    #         images = images.view(-1, 28*28).to(device)
+    #         labels = labels.to(device)
+    #         outputs = net(images)
+    #         acc += torch.sum(torch.argmax(outputs, dim=1) == labels).item()
+    #     print(f"Accuracy: {acc/len(test_data)}")
+    #     accs_adam.append(acc/len(test_data))
 
-    net = torch.nn.Sequential(
-        torch.nn.Linear(28*28, 25,bias=False),
-        torch.nn.BatchNorm1d(25),
-        torch.nn.ReLU(),
-        torch.nn.Linear(25, 25,bias=False),
-        torch.nn.BatchNorm1d(25),
-        torch.nn.ReLU(),
-        torch.nn.Linear(25, 25,bias=False),
-        torch.nn.BatchNorm1d(25),
-        torch.nn.ReLU(),
-        torch.nn.Linear(25, 10),
-        torch.nn.Softmax(dim=1)
-    ).to(device)
+    # net = torch.nn.Sequential(
+    #     torch.nn.Linear(28*28, 25,bias=False),
+    #     torch.nn.BatchNorm1d(25),
+    #     torch.nn.ReLU(),
+    #     torch.nn.Linear(25, 25,bias=False),
+    #     torch.nn.BatchNorm1d(25),
+    #     torch.nn.ReLU(),
+    #     torch.nn.Linear(25, 25,bias=False),
+    #     torch.nn.BatchNorm1d(25),
+    #     torch.nn.ReLU(),
+    #     torch.nn.Linear(25, 10),
+    #     torch.nn.Softmax(dim=1)
+    # ).to(device)
 
-    print("Starting SGD")
-    lr = tune_lr(net, int(num_epochs/2), torch.optim.SGD)
-    optimizer = torch.optim.SGD(net.parameters(), lr=lr)
-    num_polys_SGD = []
-    accs_SGD = []    
-    for epoch in range(num_epochs):
+    # print("Starting SGD")
+    # lr = tune_lr(net, int(num_epochs/2), torch.optim.SGD)
+    # optimizer = torch.optim.SGD(net.parameters(), lr=lr)
+    # num_polys_SGD = []
+    # accs_SGD = []    
+    # for epoch in range(num_epochs):
 
-        projected_net = net_plotter.project_to_2d(net, lin_space)
-        points, polys = generate_polys(projected_net, -1,1,-1,1)
+    #     projected_net = net_plotter.project_to_2d(net, lin_space)
+    #     points, polys = generate_polys(projected_net, -1,1,-1,1)
 
-        num_polys_SGD.append(len(polys))
+    #     num_polys_SGD.append(len(polys))
 
-        for i, (images, labels) in enumerate(train_loader):
-            images = images.view(-1, 28*28).to(device, non_blocking=True)
-            labels = labels.to(device, non_blocking=True)
+    #     for i, (images, labeDEBUG 0= 0:
+    #             print(f'Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(train_loader)}], Loss: {loss.item():.4f}, num_polys: {len(num_polys_SGD)}')  
 
-            optimizer.zero_grad()
-            outputs = net(images)
-            loss = criterion(outputs, labels)
-            loss.backward()
-            optimizer.step()
-
-            if (i+1) % 100 == 0:
-                print(f'Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(train_loader)}], Loss: {loss.item():.4f}, num_polys: {len(num_polys_SGD)}')  
-
-        acc = 0
-        for i, (images, labels) in enumerate(test_loader):
-            images = images.view(-1, 28*28).to(device)
-            labels = labels.to(device)
-            outputs = net(images)
-            acc += torch.sum(torch.argmax(outputs, dim=1) == labels).item()
-        print(f"Accuracy: {acc/len(test_data)}")
-        accs_SGD.append(acc/len(test_data))
+    #     acc = 0
+    #     for i, (images, labels) in enumerate(test_loader):
+    #         images = images.view(-1, 28*28).to(device)
+    #         labels = labels.to(device)
+    #         outputs = net(images)
+    #         acc += torch.sum(torch.argmax(outputs, dim=1) == labels).item()
+    #     print(f"Accuracy: {acc/len(test_data)}")
+    #     accs_SGD.append(acc/len(test_data))
 
 
-    plt.plot(num_polys_adam, label="Adam")
-    plt.plot(num_polys_SGD, label="SGD")    
-    plt.legend()
-    plt.xlabel("Epoch")
-    plt.ylabel("Number of Polygons")
+    # plt.plot(num_polys_adam, label="Adam")
+    # plt.plot(num_polys_SGD, label="SGD")    
+    # plt.legend()
+    # plt.xlabel("Epoch")
+    # plt.ylabel("Number of Polygons")
 
-    plt.figure()
-    plt.plot(accs_adam, label="Adam")
-    plt.plot(accs_SGD, label="SGD")
-    plt.legend()
-    plt.xlabel("Epoch")
-    plt.ylabel("Accuracy")
+    # plt.figure()
+    # plt.plot(accs_adam, label="Adam")
+    # plt.plot(accs_SGD, label="SGD")
+    # plt.legend()
+    # plt.xlabel("Epoch")
+    # plt.ylabel("Accuracy")
 
-    plt.show()
+    # plt.show()
 

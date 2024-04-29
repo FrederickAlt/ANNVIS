@@ -229,6 +229,10 @@ struct poly_idx{
         len = 0xFF;
     }
 
+    __device__ bool is_valid(){
+        return *(u_int32_t *) this != 0xFFFFFFFF;
+    }
+
     __device__ inline u_int32_t get_idx(u_int8_t i){
         D(assert(i < get_len());)
         return start + i;
