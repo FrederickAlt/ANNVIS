@@ -32,13 +32,13 @@ def plot_loghist(x, bins):
 # samples = torch.randn(3, 3, 32, 32).to('cuda')
 
 net = nn.Sequential(
-  nn.Linear(10, 25),
+  nn.Linear(10, 256),
   nn.ReLU(),
-  nn.Linear(25, 25),
+  nn.Linear(256, 256),
   nn.ReLU(),
-  nn.Linear(25, 25),
+  nn.Linear(256, 256),
   nn.ReLU(),
-  nn.Linear(25, 1)
+  nn.Linear(256, 1)
 ).to('cuda')
 
 samples = torch.randn(3, 10).to('cuda')
