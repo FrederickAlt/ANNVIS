@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from net_plotter import project_to_2d,linear_space_from_samples, generate_polys_cuda, get_volumes,mark_used_points,weighted_poly_count, plotPolys
 
+
 def plot_loghist(x, bins):
   hist, bins = np.histogram(x, bins=bins)
   logbins = np.logspace(np.log10(bins[0]),np.log10(bins[-1]),len(bins))
@@ -31,6 +32,7 @@ net = nn.Sequential(
 
 samples = torch.randn(3, 3, 32, 32).to('cuda')
 
+
 # project the network to 2d
 lin_space = linear_space_from_samples(samples)
 net = project_to_2d(net, lin_space).to('cuda')
@@ -48,14 +50,10 @@ plt.scatter(proj_samples.cpu().numpy()[:,0], proj_samples.cpu().numpy()[:,1])
 plt.show()
 
 # This plots the networks polys using cuda if available
+
 points,poly_idx = generate_polys_cuda(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
 
-used_mask = np.zeros(len(points), dtype=np.int32)
-mark_used_points(points.astype(np.float32), poly_idx, used_mask)
-print(len(points) - used_mask.sum())
-
-volumes = -np.ones(len(points), dtype=np.float32)
-get_volumes(points.astype(np.float32), poly_idx,volumes)
+volumes = get_volumes(points.astype(np.float32), poly_idx)
 volumes = volumes[volumes >= 0]
 plt.hist(volumes, bins=[0] + [1.2**(i-200) for i in range(200)])
 ax = plt.gca()

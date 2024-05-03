@@ -268,8 +268,9 @@ def poly_idxs_to_polys(points,poly_idxs):
     return polys
 
 
-#@jit('void(float32[:,:], int32[:], float32[:])')
-def get_volumes(points, poly_idxs, volumes):
+@jit('float32[:](float32[:,:], int32[:])')
+def get_volumes(points, poly_idxs):
+    volumes = -np.ones(len(poly_idxs), dtype=np.float32)
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
         length = (poly_idxs[i] & 0b11111) + 3
@@ -288,37 +289,60 @@ def get_volumes(points, poly_idxs, volumes):
             v_orth = v2 - np.dot(v2,v1) * v1
             h = np.linalg.norm(v_orth)
             volume += h * width / 2
+            if(h * width / 2 == 0):
+                print("zero volume")
+                for point in points[start:start+length]:
+                    print(point)
 
         volumes[i] = volume
 
+    return volumes
 
-#@jit('float32(float32[:,:], int32[:], float32[:,:])')
-def weighted_poly_count(points, poly_idxs, samples, EPSILON=1e-5):
-    weighted_count = 0
+
+@jit('float32(float32[:,:], int32[:], float32[:,:])')
+def density_around_samples(points, poly_idxs, samples):
+    EPSILON=1e-5
+
+    total_density = 0
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
         length = (poly_idxs[i] & 0b11111) + 3
-        mid_point = np.zeros(2,dtype=np.float32)
-        for j in range(length):
-            mid_point += points[start + j]/length
 
-        min_dist = np.inf        
-        for n in range(len(samples)):
-            dist = np.linalg.norm(mid_point - samples[n])
-            min_dist = min(min_dist,dist)
-        
-        min_dist = max(EPSILON,min_dist)
-        weight = 2.71828182845904523536028747135266249775724709369995**(-min_dist**2)        
-        weighted_count += weight
-            
-    return weighted_count
+        mean_point = np.zeros(2,dtype=np.float32)   
+        for j in range(length):
+            mean_point += points[start + j] / length
+
+        min_dist = np.inf
+        for j in range(len(samples)):
+            dist = np.linalg.norm(mean_point - samples[j])
+            if dist < min_dist:
+                min_dist = dist
+
+        total_density += 1 / (min_dist + EPSILON)
+
+    return total_density
     
         
 
-@jit('void(float32[:,:], int32[:], int32[:])')
-def mark_used_points(points,poly_idxs, used_mask):
+@jit('int32(int32[:], int32)')
+def used_points_count(poly_idxs, length):
+    used_mask = np.zeros(length, dtype=np.int32)
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
         length = (poly_idxs[i] & 0b11111) + 3
         for j in range(length):
             used_mask[start + j] = 1
+
+    return used_mask.sum()
+    
+
+@jit('int32[:](int32[:], int32)')
+def used_points_mask(poly_idxs, length):
+    used_mask = np.zeros(length, dtype=np.int32)
+    for i in range(len(poly_idxs)):
+        start = poly_idxs[i] >> 5
+        length = (poly_idxs[i] & 0b11111) + 3
+        for j in range(length):
+            used_mask[start + j] = 1
+
+    return used_mask

@@ -65,7 +65,6 @@ def linear_space_from_samples(samples):
     return Linear_Space(mean, directions, scalings)
 
 
-
 def generate_random_linear_space(net):
     # Fetch the input layer
     input_layer = net[0]
