@@ -200,6 +200,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
         while more_lines:
             dbg_print("evaluating points")            
             values = net[:relus[h]](points)
+            values = values.view(len(points), -1)
             layer_width = values.shape[1]
 
 
