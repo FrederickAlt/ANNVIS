@@ -13,24 +13,24 @@
 #endif
 
 #ifndef EPSILON
-#define EPSILON 1e-3
+#define EPSILON 1e-5
 #endif
 
 #define mainPrint(...) if(threadIdx.x == 0 && blockIdx.x == 0) printf(__VA_ARGS__)
 
-__device__ void print_poly(poly_idx &poly_ref, h_point* points);
-__device__ void print_poly_values(poly_idx &poly_ref, half* values, u_int32_t l_idx, u_int32_t layer_width);
+__device__ void print_poly(poly_idx &poly_ref, point* points);
+__device__ void print_poly_values(poly_idx &poly_ref, float* values, u_int32_t l_idx, u_int32_t layer_width);
 
 // check if a neuron evaluates to zero on a given polygone
-__device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, u_int16_t layer_width, u_int16_t l_idx){
+__device__ inline bool evaluates_to_zero(poly_idx poly_idx, float* values, u_int16_t layer_width, u_int16_t l_idx){
     float max, min;
     // D(printf("poly_idx: start=%u, len=%u\n", poly_idx.get_start(), poly_idx.get_len());)
     // D(printf("l_idx: %u\n", l_idx);)
     int val_index = IDX(poly_idx.get_start(), l_idx, layer_width);
-    max = min = __half2float(values[val_index]);
+    max = min = values[val_index];
     for (u_int16_t i = 1; i < poly_idx.get_len(); i++){
         val_index = IDX(poly_idx.get_start() + i, l_idx, layer_width);
-        float val = __half2float(values[val_index]); // float allows comparisons
+        float val = values[val_index]; // float allows comparisons
         if (val > max){
             max = val;
         }
@@ -43,7 +43,7 @@ __device__ inline bool evaluates_to_zero(poly_idx poly_idx, half* values, u_int1
 }
 
 // generate a line based on the corners of the polygone and the values of the neurons
-__device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point* points, u_int16_t layer_width, u_int16_t l_idx){
+__device__ inline line line_from_values(poly_idx poly_ref, float* values, point* points, u_int16_t layer_width, u_int16_t l_idx){
     line l;
     u_int16_t len = poly_ref.get_len();
     // heuristic to get points spaced far apart
@@ -53,14 +53,14 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
     u_int16_t z_idx = poly_ref.get_start() + 2*stepsize;    
 
     // get the points to interpolate between for the linear map TODO load the points in shared memory and then load all values for this points
-    point x = point_from(points[x_idx]);
-    point y = point_from(points[y_idx]);
-    point z = point_from(points[z_idx]);
+    point x = points[x_idx];
+    point y = points[y_idx];
+    point z = points[z_idx];
     //D(CUDA_PRINTF("x: (%f, %f), y: (%f, %f), z: (%f, %f)\n", x.x, x.y, y.x, y.y, z.x, z.y);)
 
-    float x_val = __half2float(values[x_idx * layer_width + l_idx]);
-    float y_val = __half2float(values[y_idx * layer_width + l_idx]);
-    float z_val = __half2float(values[z_idx * layer_width + l_idx]);
+    float x_val = values[x_idx * layer_width + l_idx];
+    float y_val = values[y_idx * layer_width + l_idx];
+    float z_val = values[z_idx * layer_width + l_idx];
     //D(CUDA_PRINTF("x_val: %f, y_val: %f, z_val: %f\n", x_val, y_val, z_val);)
 
     // elliminate the constant param of the linear map
@@ -83,7 +83,7 @@ __device__ inline line line_from_values(poly_idx poly_ref, half* values, h_point
         D(CUDA_PRINTF("\033[31mWARNING: Norm = %f\033[0m\n", norm);)
         CUDA_PRINTF("norm: %f\n", norm);
         for(int i = 0; i < len; i++){
-            CUDA_PRINTF("value[%u]: %f\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]));
+            CUDA_PRINTF("value[%u]: %f\n", i, values[(poly_ref.get_start() + i) * layer_width + l_idx]);
         }        
     }
     if (norm <= EPSILON){
@@ -141,45 +141,73 @@ __device__ inline edge edge_from_points(point src, point dest){
     return l;
 }
 
+__device__ inline bool is_faulty(point *points, poly_idx poly){
+    float volume = 0;
+    point mean = points[poly.get_start()];
+    for (u_int16_t i = 1; i < poly.get_len() - 1; i++){
+        mean +=points[poly.get_start() + i];
+    }
+    mean /= poly.get_len();
+
+    for (u_int16_t i = 0; i < poly.get_len(); i++){
+        point p1 = points[poly.get_start() + i];
+        point p2 = points[poly.get_start() + (i + 1) % poly.get_len()];
+        point b = mean;
+
+        p1 = p1 - b;
+        p2 = p2 - b;
+
+        float det = p1.x * p2.y - p1.y * p2.x;
+        if(det <= 0){
+            return false;
+        }
+        volume += det;
+    }
+    if(volume < EPSILON)
+        return false;
+    return true;
+}
+
+
 #if DEBUG
-__device__ void print_poly(poly_idx &poly_ref, h_point* points){
+__device__ void print_poly(poly_idx &poly_ref, point* points){
     CUDA_PRINTF("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
-        CUDA_PRINTF("point %u: (%f, %f)\n", i, points[poly_ref.get_start() + i].get_x(), points[poly_ref.get_start() + i].get_y());
+        CUDA_PRINTF("point %u: (%f, %f)\n", i, points[poly_ref.get_start() + i].x, points[poly_ref.get_start() + i].y);
     }
     CUDA_PRINTF("\n");
 }
 
-__device__ void print_poly_values(poly_idx &poly_ref, half* values, u_int32_t l_idx, u_int32_t layer_width){
+__device__ void print_poly_values(poly_idx &poly_ref, float* values, u_int32_t l_idx, u_int32_t layer_width){
     CUDA_PRINTF("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
-        CUDA_PRINTF("point %u: %f\n", i, __half2float(values[(poly_ref.get_start() + i) * layer_width + l_idx]));
+        CUDA_PRINTF("point %u: %f\n", i, values[(poly_ref.get_start() + i) * layer_width + l_idx]);
     }
     CUDA_PRINTF("\n");
 }
 
-__device__ bool is_poly_healthy(poly_idx poly_ref, h_point* points){
-    point previous = point_from(points[poly_ref.get_start() + poly_ref.get_len() - 1]);
+__device__ bool is_poly_healthy(poly_idx poly_ref, point* points){
+    point previous = points[poly_ref.get_start() + poly_ref.get_len() - 1];
     //set vals to infinity
     
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
-        h_point p = points[poly_ref.get_start() + i];
+        point p = points[poly_ref.get_start() + i];
         if(!p.is_valid()){
             CUDA_PRINTF("point %u is invalid\n", i);
             CUDA_PRINTF("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
             return false;
         }
-        if(previous == point_from(p)){
+        if(previous == p){
             CUDA_PRINTF("point %u is equal to previous\n", i);
             CUDA_PRINTF("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
             return false;
         }
-        previous = point_from(p);
+        previous = p;
     }
     return true;
 }
 
-__device__ bool unreferenced_points_check(h_point* points, poly_idx* poly_idxs, u_int32_t poly_start, u_int32_t poly_end, u_int32_t point_start, u_int32_t point_end){
+__device__ bool unreferenced_points_check(point* points, poly_idx* poly_idxs, u_int32_t poly_start, u_int32_t poly_end, u_int32_t point_start, u_int32_t point_end){
     bool mask[10248] = {0};
     u_int32_t correct_points = 0;
     for(u_int32_t i = poly_start; i < poly_end; i++){
@@ -200,7 +228,7 @@ __device__ bool unreferenced_points_check(h_point* points, poly_idx* poly_idxs, 
     {
         CUDA_PRINTF("first incorrect point at:\n");
         for(u_int32_t i = point_start; i < point_end; i++){
-            CUDA_PRINTF("Point %u has values: (%f, %f)\n", i, points[i].get_x(), points[i].get_y());
+            CUDA_PRINTF("Point %u has values: (%f, %f)\n", i, points[i].x, points[i].y);
             if(mask[i-point_start] == 0){
                 CUDA_PRINTF("point %u is unreferenced\n", i);                
                 break;
@@ -210,7 +238,7 @@ __device__ bool unreferenced_points_check(h_point* points, poly_idx* poly_idxs, 
     return correct_points == point_end - point_start; // all points should either be used or be invalid
 }
 
-__device__ void print_valid_point_idxs(h_point* points, u_int32_t start, u_int32_t end){
+__device__ void print_valid_point_idxs(point* points, u_int32_t start, u_int32_t end){
     for(u_int32_t i = start; i < end; i++){
         if(points[i].is_valid()){
             CUDA_PRINTF("point %u is valid\n", i);            
