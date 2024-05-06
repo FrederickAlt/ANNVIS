@@ -99,6 +99,7 @@ def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10, progress_bar=Fa
 # returns the generated lines as a numpy array and the layers the line corresponds to as a numpy array
 def getLines(net,x_min, x_max, y_min, y_max):
     if torch.cuda.is_available():
+        net.to('cuda')
         points, poly_idxs =_generate_polys_cuda(net, x_min, x_max, y_min, y_max)
         lines = _poly_to_lines_cuda(points, poly_idxs)
     else:
@@ -155,6 +156,7 @@ def getLinesWithLabels(net, x_min, x_max, y_min, y_max):
 
 def getPolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
     if torch.cuda.is_available():
+        net.to('cuda')
         points, poly_idxs =_generate_polys_cuda(net, x_min, x_max, y_min, y_max)
         polys = _poly_idxs_to_polys(points, poly_idxs)
     else:
