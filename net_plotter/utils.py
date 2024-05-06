@@ -16,22 +16,21 @@ class Embedding_Space_Layer(torch.nn.Module):
 
 
 class Linear_Space():
-    def __init__(self, mean, directions, scalings):
+    def __init__(self, mean, directions):
         self.mean = mean
         self.directions = directions
-        self.scalings = scalings
     
     def project(self, x):
-        return ((x - self.mean).view(x.shape[0], -1)@self.directions.view(2,-1).T)/self.scalings[None,:]
+        return ((x - self.mean).view(x.shape[0], -1)@self.directions.view(2,-1).T)
     
     def embed(self, x):
         x= x.view(-1,2)
         x1 = x[:,0].view(-1,*[1 for i in self.directions.shape[1:]])
         x2 = x[:,1].view(-1,*[1 for i in self.directions.shape[1:]])        
         y1 = x1 * self.directions[None,0,...]
-        y2 = x2 * self.directions[None,1,...]
-        y1.mul_(self.scalings[0]).add_(self.mean[None,...])
-        y2.mul_(self.scalings[1]).add_(self.mean[None,...])
+        y2 = x2 * self.directions[None,1,...]        
+        y1.add_(self.mean[None,...])
+        y2.add_(self.mean[None,...])
         y1.add_(y2)
         return y1
 
@@ -56,13 +55,14 @@ def linear_space_from_samples(samples):
     eigenvalues, eigenvectors = torch.linalg.eig(X)
     # sort the eigenvectors by the eigenvalues
     sorted_indices = torch.argsort(eigenvalues.real, descending=True)
-    scalings = eigenvalues.real[sorted_indices[:2]]
+    scalings = torch.sqrt(eigenvalues.real[sorted_indices[:2]])
     directions = eigenvectors[:, sorted_indices[:2]].T
+    directions /= scalings[:,None]
     directions = directions.to(torch.float) @ centered_data
 
     directions = directions.view(-1,*samples_shape[1:]).to(samples.device)
     mean = mean.view(*samples_shape[1:]).to(samples.device)
-    return Linear_Space(mean, directions, scalings)
+    return Linear_Space(mean, directions)
 
 
 def generate_random_linear_space(net):
