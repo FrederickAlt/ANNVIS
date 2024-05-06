@@ -288,9 +288,8 @@ def get_volumes(points, poly_idxs):
     return volumes
 
 
-@jit('float32(float32[:,:], int32[:], float32[:,:])')
-def density_around_samples(points, poly_idxs, samples):
-    EPSILON=1e-5
+@jit('float32(float32[:,:], int32[:], float32[:,:], float32)')
+def density_around_samples(points, poly_idxs, samples, kernel_scale):
 
     total_density = 0
     for i in range(len(poly_idxs)):
@@ -306,8 +305,8 @@ def density_around_samples(points, poly_idxs, samples):
             dist = np.linalg.norm(mean_point - samples[j])
             if dist < min_dist:
                 min_dist = dist
-
-        total_density += 1 / (min_dist + EPSILON)
+        
+        total_density += pow(2.718, -min_dist*(1/kernel_scale))        
 
     return total_density
     

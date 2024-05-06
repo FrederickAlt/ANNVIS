@@ -50,10 +50,10 @@ plt.show()
 # This generates the polygons
 points,poly_idx = generate_polys_cuda(net, x_min=-1, x_max=1, y_min=-1, y_max=1)
 
-volumes = get_volumes(points.astype(np.float32), poly_idx)
+volumes = get_volumes(points, poly_idx)
 plt.hist(volumes, bins=[0] + [1.2**(i-200) for i in range(200)])
 ax = plt.gca()
 ax.set_xscale('log',base=1.5)
 plt.show()
 
-print(density_around_samples(points.astype(np.float32), poly_idx, proj_samples.cpu().numpy().astype(np.float32)))
+print(density_around_samples(points, poly_idx, proj_samples.cpu().numpy(), 1e-2))
