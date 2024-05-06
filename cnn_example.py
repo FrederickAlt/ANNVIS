@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 import matplotlib.pyplot as plt
 import numpy as np
-from net_plotter import project_to_2d,linear_space_from_samples, generate_polys_cuda, get_volumes,used_points_count,density_around_samples
+from net_plotter import project_to_2d,linear_space_from_samples, generate_polys_cuda, get_volumes, density_around_samples
 
 def plot_loghist(x, bins):
   hist, bins = np.histogram(x, bins=bins)
