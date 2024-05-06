@@ -6,7 +6,7 @@ The cuda binaries are compiled for SM61 so you need at minimum a gtx 1050 or sim
 
 Simply run:
 ```console
-pip install git+https://zivgitlab.uni-muenster.de/f_altr02/annvis.git@v0.1.5#egg=net_plotter
+pip install git+https://zivgitlab.uni-muenster.de/f_altr02/annvis.git@v0.1.6#egg=net_plotter
 ```
 
 ## Functions ##
