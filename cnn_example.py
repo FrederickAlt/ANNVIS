@@ -15,18 +15,15 @@ def plot_loghist(x, bins):
 # Define the network as a convolutional network with striding and no pooling
 net = nn.Sequential(
             # First convolutional layer with striding
-            nn.Conv2d(in_channels=3, out_channels=16, kernel_size=3, stride=2, padding=1),
+            nn.Conv2d(in_channels=3, out_channels=4, kernel_size=5, stride=4, padding=2),
             nn.ReLU(),
             # Second convolutional layer with striding
-            nn.Conv2d(in_channels=16, out_channels=32, kernel_size=3, stride=2, padding=1),
-            nn.ReLU(),
-            # Third convolutional layer with striding
-            nn.Conv2d(in_channels=32, out_channels=64, kernel_size=3, stride=2, padding=1),
+            nn.Conv2d(in_channels=4, out_channels=8, kernel_size=3, stride=2, padding=1),
             nn.ReLU(),
             # flatten the output of the convolutional layers
             nn.Flatten(),
             # Fully connected layer
-            nn.Linear(64 * 4 * 4, 1)
+            nn.Linear(8 * 4 * 4, 1)
         )
 
 samples = torch.randn(3, 3, 32, 32).to('cuda')
@@ -51,7 +48,7 @@ plt.show()
 
 
 # This generates the polygons
-points,poly_idx = generate_polys_cuda(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
+points,poly_idx = generate_polys_cuda(net, x_min=-1, x_max=1, y_min=-1, y_max=1)
 
 volumes = get_volumes(points.astype(np.float32), poly_idx)
 plt.hist(volumes, bins=[0] + [1.2**(i-200) for i in range(200)])

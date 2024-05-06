@@ -26,8 +26,8 @@ class Linear_Space():
     
     def embed(self, x):
         x= x.view(-1,2)
-        x1 = x[:,0].view(-1,1,1,1)
-        x2 = x[:,1].view(-1,1,1,1)        
+        x1 = x[:,0].view(-1,*[1 for i in self.directions.shape[1:]])
+        x2 = x[:,1].view(-1,*[1 for i in self.directions.shape[1:]])        
         y1 = x1 * self.directions[None,0,...]
         y2 = x2 * self.directions[None,1,...]
         y1.mul_(self.scalings[0]).add_(self.mean[None,...])
