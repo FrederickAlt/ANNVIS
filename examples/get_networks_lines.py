@@ -13,6 +13,7 @@ net = nn.Sequential(
 )
 
 # Get the lines of the network. First dimension is the line index, second dimension are the two points of the line which each are a 2D point
+net.to('cuda')
 lines = getLines(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
 
 # example plot of 500 lines
@@ -23,6 +24,7 @@ for n,line in enumerate(lines[:500]):
 plt.show()
 
 # It is also possible to get the lines with labels corresponding to the layer they were induced by. Only CPU support currently
+net.to('cpu')
 lines, labels = getLinesWithLabels(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
 
 # example plot of 500 lines with labels colorcoded

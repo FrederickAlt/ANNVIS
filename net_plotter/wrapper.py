@@ -98,11 +98,13 @@ def _computePolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10, progress_bar=Fa
 
 # returns the generated lines as a numpy array and the layers the line corresponds to as a numpy array
 def getLines(net,x_min, x_max, y_min, y_max):
+    device = next(net.parameters()).device
     if torch.cuda.is_available():
         net.to('cuda')
         points, poly_idxs =_generate_polys_cuda(net, x_min, x_max, y_min, y_max)
         lines = _poly_to_lines_cuda(points, poly_idxs)
     else:
+        net.to('cpu')
         _computePolys(net, x_min, x_max, y_min, y_max)
         num_polys = my_library.getPolyCount()
         # Retrieve the line array from the C++ library
@@ -124,6 +126,8 @@ def getLines(net,x_min, x_max, y_min, y_max):
                 p1 = poly[i]
                 p2 = poly[(i + 1) % len(poly)]  # Ensures the last point connects back to the first
                 lines.append((p1, p2))
+
+    net.to(device)
     return lines
 
 
@@ -155,11 +159,13 @@ def getLinesWithLabels(net, x_min, x_max, y_min, y_max):
 
 
 def getPolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
+    device = next(net.parameters()).device
     if torch.cuda.is_available():
         net.to('cuda')
         points, poly_idxs =_generate_polys_cuda(net, x_min, x_max, y_min, y_max)
         polys = _poly_idxs_to_polys(points, poly_idxs)
     else:
+        net.to('cpu')
         _computePolys(net, x_min, x_max, y_min, y_max)
         num_polys = my_library.getPolyCount()
         # Retrieve the line array from the C++ library
@@ -170,4 +176,5 @@ def getPolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10):
             polys.append(np.empty((polySizes[i], 2), dtype=np.float64))
             my_library.populatePolyArray(polys[-1].ctypes.data_as(ctypes.POINTER(c_double)), i)
             polys[-1] = polys[-1].tolist()
+    net.to(device)
     return polys

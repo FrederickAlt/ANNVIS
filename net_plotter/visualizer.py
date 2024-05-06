@@ -4,8 +4,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.collections import LineCollection
 import torch
-import torch.nn as nn
-from copy import deepcopy
 
     
 @torch.no_grad()
@@ -14,11 +12,14 @@ from copy import deepcopy
 # x_min, x_max, y_min, y_max: the range of the plot
 # lw: the linewidth of the lines
 def plotPolys(net,ax = None, coloredLines = False, x_min=-10, x_max=10, y_min=-10, y_max=10,lw=1):
-    if torch.cuda.is_available() and not coloredLines:
+    device = next(net.parameters()).device
+    if torch.cuda.is_available() and not coloredLines:        
+        net.to('cuda')
         points, poly_idxs =_generate_polys_cuda(net, x_min, x_max, y_min, y_max)
         lines = _poly_to_lines_cuda(points, poly_idxs)
-        line_colors = 'black'
+        line_colors = 'black'        
     else:
+        net.to('cpu')
         _computePolys(net, x_min, x_max, y_min, y_max)        
         if coloredLines:
             lines, layer_labels = getLinesWithLabels(net,x_min, x_max, y_min, y_max)
@@ -37,3 +38,4 @@ def plotPolys(net,ax = None, coloredLines = False, x_min=-10, x_max=10, y_min=-1
     ax.set_xlim(x_min, x_max)
     ax.set_ylim(y_min, y_max)
     ax.axis('off')
+    net.to(device)

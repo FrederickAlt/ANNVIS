@@ -15,6 +15,7 @@ net = nn.Sequential(
 )
 
 # This plots the networks polys using cuda if available
+device = next(net.parameters()).device
 plotPolys(net, x_min=-10, x_max=10, y_min=-10, y_max=10)
 plt.show()
 
