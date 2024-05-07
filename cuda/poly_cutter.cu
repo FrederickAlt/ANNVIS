@@ -1,4 +1,4 @@
-#define EPSILON 1e-8
+#define EPSILON 1e-5
 #define DEBUG 0
 #define SHARED_MEMORY 64 * 1024
 

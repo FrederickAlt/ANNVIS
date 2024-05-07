@@ -13,7 +13,7 @@
 #endif
 
 #ifndef EPSILON
-#define EPSILON 1e-8
+#define EPSILON 1e-5
 #endif
 
 #define mainPrint(...) if(threadIdx.x == 0 && blockIdx.x == 0) printf(__VA_ARGS__)
@@ -38,7 +38,6 @@ __device__ inline bool evaluates_to_zero(poly_idx poly_idx, float* values, u_int
             min = val;
         }
     }
-    
     return (min < -EPSILON && max > EPSILON);
 }
 
@@ -146,33 +145,6 @@ __device__ inline edge edge_from_points(point src, point dest){
     return l;
 }
 
-// __device__ inline bool is_faulty(point *points, poly_idx poly){
-//     float volume = 0;
-//     point mean = points[poly.get_start()];
-//     for (u_int16_t i = 1; i < poly.get_len() - 1; i++){
-//         mean +=points[poly.get_start() + i];
-//     }
-//     mean /= poly.get_len();
-
-//     for (u_int16_t i = 0; i < poly.get_len(); i++){
-//         point p1 = points[poly.get_start() + i];
-//         point p2 = points[poly.get_start() + (i + 1) % poly.get_len()];
-//         point b = mean;
-
-//         p1 = p1 - b;
-//         p2 = p2 - b;
-
-//         float det = p1.x * p2.y - p1.y * p2.x;
-//         if(det <= 0){
-//             return false;
-//         }
-//         volume += det;
-//     }
-//     if(volume < EPSILON)
-//         return false;
-//     return true;
-// }
-
 
 #if DEBUG
 __device__ void print_poly(poly_idx &poly_ref, point* points){
@@ -192,8 +164,7 @@ __device__ void print_poly_values(poly_idx &poly_ref, float* values, u_int32_t l
 }
 
 __device__ bool is_poly_healthy(poly_idx poly_ref, point* points){
-    point previous = points[poly_ref.get_start() + poly_ref.get_len() - 1];
-    //set vals to infinity
+    point previous = points[poly_ref.get_start() + poly_ref.get_len() - 1];    
     
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
         point p = points[poly_ref.get_start() + i];
