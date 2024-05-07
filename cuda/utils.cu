@@ -141,32 +141,32 @@ __device__ inline edge edge_from_points(point src, point dest){
     return l;
 }
 
-__device__ inline bool is_faulty(point *points, poly_idx poly){
-    float volume = 0;
-    point mean = points[poly.get_start()];
-    for (u_int16_t i = 1; i < poly.get_len() - 1; i++){
-        mean +=points[poly.get_start() + i];
-    }
-    mean /= poly.get_len();
+// __device__ inline bool is_faulty(point *points, poly_idx poly){
+//     float volume = 0;
+//     point mean = points[poly.get_start()];
+//     for (u_int16_t i = 1; i < poly.get_len() - 1; i++){
+//         mean +=points[poly.get_start() + i];
+//     }
+//     mean /= poly.get_len();
 
-    for (u_int16_t i = 0; i < poly.get_len(); i++){
-        point p1 = points[poly.get_start() + i];
-        point p2 = points[poly.get_start() + (i + 1) % poly.get_len()];
-        point b = mean;
+//     for (u_int16_t i = 0; i < poly.get_len(); i++){
+//         point p1 = points[poly.get_start() + i];
+//         point p2 = points[poly.get_start() + (i + 1) % poly.get_len()];
+//         point b = mean;
 
-        p1 = p1 - b;
-        p2 = p2 - b;
+//         p1 = p1 - b;
+//         p2 = p2 - b;
 
-        float det = p1.x * p2.y - p1.y * p2.x;
-        if(det <= 0){
-            return false;
-        }
-        volume += det;
-    }
-    if(volume < EPSILON)
-        return false;
-    return true;
-}
+//         float det = p1.x * p2.y - p1.y * p2.x;
+//         if(det <= 0){
+//             return false;
+//         }
+//         volume += det;
+//     }
+//     if(volume < EPSILON)
+//         return false;
+//     return true;
+// }
 
 
 #if DEBUG

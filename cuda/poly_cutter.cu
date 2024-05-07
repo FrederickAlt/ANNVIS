@@ -1,5 +1,5 @@
 #define EPSILON 1e-8
-#define DEBUG 0
+#define DEBUG 2
 #define SHARED_MEMORY 64 * 1024
 
 #include "types.cuh"
@@ -15,7 +15,7 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, point* points, poly_id
 #if DEBUG
     assert (old_poly_ref.get_len() <= 254);
     CUDA_PRINTF("####################### generating new polygons from polygone: ###########################\n");
-    CUDA_PRINTF("a=(%f,%f), b=(%f,%f), before_a %u, before_b %u, is corner: %d, %d, last_point_offset=%u, last_poly_offset=%u\n", ax,ay, bx,by, before_a,before_b, a_is_corner, b_is_corner, last_point_offset, last_poly_offset);
+    CUDA_PRINTF("a=(%f,%f), b=(%f,%f), before_a %u, before_b %u, is corner: %d, %d, last_point_offset=%u, last_poly_offset=%u\n", a.x,a.y, b.x,b.y, before_a,before_b, a_is_corner, b_is_corner, last_point_offset, last_poly_offset);
     print_poly(old_poly_ref, points);
     assert(is_poly_healthy(old_poly_ref, points));
 #endif
@@ -160,7 +160,7 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, point* po
         if (t != INFINITY){
             intersect_pts[intersect_count] = e(t);
             intersect_idx[intersect_count++] = i;            
-            D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f) in point (%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1]x, intersect_pts[intersect_count-1]y);)
+            D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f) in point (%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)
             if(intersect_count == 2){                 
                 make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], last_poly_offset, last_point_offset, first_point_offset, is_corner[0], is_corner[1]);
                 return;
@@ -173,7 +173,7 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, point* po
             is_corner[intersect_count] = true;
             intersect_count++;
             if(intersect_count == 2){
-                D(CUDA_PRINTF("line: v=(%f,%f), b=(%f,%f) intersected corner (%f,%f).\n", cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1]x, intersect_pts[intersect_count-1]y);)
+                D(CUDA_PRINTF("line: v=(%f,%f), b=(%f,%f) intersected corner (%f,%f).\n", cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)
                 // check that we don't add an existing__syncthreads() line
                 if(is_corner[0] && is_corner[1])
                     if(abs(intersect_idx[0] - intersect_idx[1]) == 1 || abs(intersect_idx[0] - intersect_idx[1]) == poly_ref.get_len() - 1)

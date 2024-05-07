@@ -309,31 +309,27 @@ if __name__ == "__main__":
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     net = torch.nn.Sequential(
-        torch.nn.Linear(2, 256,bias=False),
-        torch.nn.BatchNorm1d(256),
+        torch.nn.Linear(2, 200),        
         torch.nn.ReLU(),
-        torch.nn.Linear(256, 256,bias=False),
-        torch.nn.BatchNorm1d(256),
+        torch.nn.Linear(200, 200),        
         torch.nn.ReLU(),
-        torch.nn.Linear(256, 256,bias=False),
-        torch.nn.BatchNorm1d(256),
-        torch.nn.ReLU(),
-        torch.nn.Linear(256, 10),
-        torch.nn.Softmax(dim=1)
+        torch.nn.Linear(200, 10)
     ).to(device)
+
+    net.load_state_dict(torch.load("model.save"))
 
     random_input = torch.rand(10000,2).to(device)
     net(random_input)
 
     net.eval()
 
-    points, poly_idxs = generate_polys(net, -1,1,-1,1)
+    points, poly_idxs = generate_polys(net, 0,.2,0,.2)
 
     print(len(poly_idxs))
 
     with torch.no_grad():    
-        x = np.linspace(-1, 1, 1000)
-        y = np.linspace(-1, 1, 1000)
+        x = np.linspace(0, .2, 1000)
+        y = np.linspace(0, .2, 1000)
         X, Y = np.meshgrid(x, y)
         Z = np.zeros_like(X)
 
@@ -358,4 +354,17 @@ if __name__ == "__main__":
     ax = plt.gca()
     for poly in poly_idxs:
         draw_polygon(points, poly, ax)
+
+    plt.figure()
+    with torch.no_grad():
+        x = np.linspace(0, .2, 1000)
+        y = np.linspace(0, .2, 1000)
+        X, Y = np.meshgrid(x, y)
+        XY = np.stack((X,Y), axis=2).reshape(-1,2)
+        XY = torch.tensor(XY, dtype=torch.float32).to(device)
+        Z = net(XY).sum(dim=1).cpu().detach().numpy()
+        Z = Z.reshape(1000,1000)
+        plt.contourf(X, Y, Z, levels=100, cmap='jet')
+        plt.colorbar()
+
     plt.show()
