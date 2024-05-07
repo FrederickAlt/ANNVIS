@@ -13,7 +13,7 @@
 #endif
 
 #ifndef EPSILON
-#define EPSILON 1e-5
+#define EPSILON 1e-8
 #endif
 
 #define mainPrint(...) if(threadIdx.x == 0 && blockIdx.x == 0) printf(__VA_ARGS__)

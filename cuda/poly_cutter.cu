@@ -382,8 +382,6 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
     CUDA_PRINTF("###############################################################\n");
 #endif
     invalidate_initial_poly(initial_poly, points);
-
-    
 };
 
 
