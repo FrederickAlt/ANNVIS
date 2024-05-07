@@ -1,5 +1,5 @@
 #define EPSILON 1e-8
-#define DEBUG 2
+#define DEBUG 0
 #define SHARED_MEMORY 64 * 1024
 
 #include "types.cuh"
@@ -159,9 +159,26 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, point* po
         // is there an intersection?
         if (t != INFINITY){
             intersect_pts[intersect_count] = e(t);
-            intersect_idx[intersect_count++] = i;            
+            float d1 = (intersect_pts[intersect_count] - src).norm();
+            float d2 = (intersect_pts[intersect_count] - dest).norm();
+            if(d1 < EPSILON){
+                is_corner[intersect_count] = true;
+                intersect_idx[intersect_count++] = i;
+            }
+            else if(d2 < EPSILON){
+                is_corner[intersect_count] = true;
+                intersect_idx[intersect_count] = (i+1)%poly_ref.get_len();
+                i++;
+            }
+            else{
+                intersect_idx[intersect_count++] = i;
+            }
             D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f) in point (%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)
             if(intersect_count == 2){                 
+                if((intersect_pts[0] - intersect_pts[1]).norm() < EPSILON){
+                    intersect_count--;
+                    continue;
+                }
                 make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], last_poly_offset, last_point_offset, first_point_offset, is_corner[0], is_corner[1]);
                 return;
             }
@@ -175,6 +192,10 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, point* po
             if(intersect_count == 2){
                 D(CUDA_PRINTF("line: v=(%f,%f), b=(%f,%f) intersected corner (%f,%f).\n", cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)
                 // check that we don't add an existing__syncthreads() line
+                if((intersect_pts[0] - intersect_pts[1]).norm() < EPSILON){
+                    intersect_count--;
+                    continue;
+                }
                 if(is_corner[0] && is_corner[1])
                     if(abs(intersect_idx[0] - intersect_idx[1]) == 1 || abs(intersect_idx[0] - intersect_idx[1]) == poly_ref.get_len() - 1)
                         return;                
@@ -235,7 +256,16 @@ __device__ inline bool find_next_line(point* points,float* values,poly_idx* poly
 
     for(; l_idx<layer_width; l_idx++){
         if(evaluates_to_zero(initial_poly, values, layer_width, l_idx)){
+            #if DEBUG >1
+            D(CUDA_PRINTF("following values qualified for a line:\n");)
+            for(int i = 0; i < initial_poly.get_len(); i++){
+                int val_index = (initial_poly.get_start()+i) * layer_width + l_idx;
+                D(CUDA_PRINTF("value[%u]: %f\n", i, values[val_index]);)
+            }            
+            #endif
             intersection = line_from_values(initial_poly, values, points, layer_width, l_idx);
+            if(!intersection.is_valid())
+                continue;                
             D(CUDA_PRINTF("found line (%p,%u): v=(%f,%f), b=(%f,%f)\n", &initial_poly, l_idx, intersection.get_v().x, intersection.get_v().y, intersection.get_b().x, intersection.get_b().y);)
             cut_count++;
             l_idx++; // because we return after, increment the line            
@@ -362,7 +392,7 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
 #if DEBUG
             if(points_offsets[glob_idx+1] <= last_point_offset + poly_idxs[cur_poly_offset].get_len() + 4){
                 D(CUDA_PRINTF("recovering from out of memory failed, last_point_offset has to be smaller than %u, but is %u\n", points_offsets[glob_idx+1]- poly_idxs[cur_poly_offset].get_len() - 4, last_point_offset);)
-                asm("trap;");
+                assert(false);
             }
 #endif
         }

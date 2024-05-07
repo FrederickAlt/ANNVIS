@@ -78,6 +78,11 @@ __device__ inline line line_from_values(poly_idx poly_ref, float* values, point*
     float norm = sqrt(v1*v1 + v2*v2);
     //D(CUDA_PRINTF("v1: %f, v2: %f, norm: %f\n", v1, v2, norm);)
 
+    if(norm <= EPSILON){
+        l.invalidate();
+        return l;
+    }
+
 #if DEBUG
     if(norm <= EPSILON){
         D(CUDA_PRINTF("\033[31mWARNING: Norm = %f\033[0m\n", norm);)

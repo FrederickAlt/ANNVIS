@@ -10,6 +10,7 @@ from line_profiler import LineProfiler
 import torchvision
 import net_plotter
 from copy import deepcopy
+import matplotlib
 
 
 BATCH_SIZE = 20
@@ -244,6 +245,23 @@ def draw_polygon(points,poly,ax):
         ax.plot([p1[0],p2[0]],[p1[1],p2[1]], color='black')
 
 
+def plot_polys(points, poly_idxs,ax):
+    lines = []
+    for poly in poly_idxs:
+        start = _get_start(poly)
+        length = _get_len(poly)
+        for i in range(length):
+            p1 = points[start + i]
+            p2 = points[start + (i+1)%length]
+            lines.append([p1,p2])
+    lc = matplotlib.collections.LineCollection(lines, color='black')
+    ax.add_collection(lc)
+    ax.autoscale()
+    ax.margins(0.1)
+    plt.show()
+
+
+
 def tune_lr(net, epochs, optim_class):
 
     learningrates = np.logspace(-5, -1, 4)
@@ -323,13 +341,13 @@ if __name__ == "__main__":
 
     net.eval()
 
-    points, poly_idxs = generate_polys(net, 0,.2,0,.2)
+    points, poly_idxs = generate_polys(net, -10,10,-10,10)
 
     print(len(poly_idxs))
 
     with torch.no_grad():    
-        x = np.linspace(0, .2, 1000)
-        y = np.linspace(0, .2, 1000)
+        x = np.linspace(-10, 10, 1000)
+        y = np.linspace(-10, 10, 1000)
         X, Y = np.meshgrid(x, y)
         Z = np.zeros_like(X)
 
@@ -337,28 +355,25 @@ if __name__ == "__main__":
 
         # Process the input in batches through the network slices
         results_2 = net[:2](input_tensor).cpu().numpy() > 0
-        results_4 = net[:5](input_tensor).cpu().numpy() > 0
-        results_6 = net[:8](input_tensor).cpu().numpy() > 0
+        results_4 = net[:4](input_tensor).cpu().numpy() > 0
 
         # Sum the true values in each row for both results (axis=1 sums across columns)
         sums_2 = results_2.sum(axis=1)
         sums_4 = results_4.sum(axis=1)
-        sums_6 = results_6.sum(axis=1)
 
         # Combine the sums and reshape back to the original shape (1000, 1000)
-        Z = (sums_2 + sums_4 + sums_6).reshape(1000, 1000)
+        Z = (sums_2 + sums_4).reshape(1000, 1000)
         
         plt.contourf(X, Y, Z, levels=100, cmap='jet')
         plt.colorbar()
 
     ax = plt.gca()
-    for poly in poly_idxs:
-        draw_polygon(points, poly, ax)
+    plot_polys(points, poly_idxs,ax=ax)
 
     plt.figure()
     with torch.no_grad():
-        x = np.linspace(0, .2, 1000)
-        y = np.linspace(0, .2, 1000)
+        x = np.linspace(-10, 10, 1000)
+        y = np.linspace(-10, 10, 1000)
         X, Y = np.meshgrid(x, y)
         XY = np.stack((X,Y), axis=2).reshape(-1,2)
         XY = torch.tensor(XY, dtype=torch.float32).to(device)

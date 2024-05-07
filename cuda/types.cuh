@@ -171,6 +171,14 @@ struct line{
         this->n.y = y;
     }
 
+    __device__ inline void invalidate(){
+        n.invalidate();
+    }
+
+    __device__ inline bool is_valid(){
+        return n.is_valid();
+    }
+
     __device__ inline point get_v(){
         point p;
         p.x = n.y;
