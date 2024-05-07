@@ -57,6 +57,7 @@ for i, data in enumerate(trainloader, 0):
             samples.append(inputs[j])
     if len(samples) >= 3:
         break
+classes = [0, 4, 5]
 
 samples = torch.stack(samples).cuda()
 linear_space = linear_space_from_samples(samples)
@@ -102,24 +103,25 @@ for epoch in range(num_epochs):
 
     print('Epoch %d: Test Accuracy: %d %%' % (epoch + 1, 100 * correct_test / total_test))
 
-    with torch.no_grad():
-        proj_net = linear_space.project_network(model)
+    if epoch % 10 == 0:
+        with torch.no_grad():
+            proj_net = linear_space.project_network(model)
 
-        X = torch.linspace(x_min*1.5, x_max*1.5, 500).cuda()
-        Y = torch.linspace(y_min*1.5, y_max*1.5, 500).cuda()
-        X, Y = torch.meshgrid(X, Y)
-        XY = torch.stack([X, Y], dim=-1)
-        XY = XY.view(-1, 2)
-        Z = proj_net(XY)[..., classes]
-        R = torch.nn.Softmax(dim=-1)(Z)[...,0].view(500, 500)
-        G = torch.nn.Softmax(dim=-1)(Z)[...,1].view(500, 500)
-        B = torch.nn.Softmax(dim=-1)(Z)[...,2].view(500, 500)
+            X = torch.linspace(x_min*1.5, x_max*1.5, 500).cuda()
+            Y = torch.linspace(y_min*1.5, y_max*1.5, 500).cuda()
+            X, Y = torch.meshgrid(X, Y)
+            XY = torch.stack([X, Y], dim=-1)
+            XY = XY.view(-1, 2)
+            Z = proj_net(XY)
+            R = torch.nn.Softmax(dim=-1)(Z)[...,classes[0]].view(500, 500)
+            G = torch.nn.Softmax(dim=-1)(Z)[...,classes[1]].view(500, 500)
+            B = torch.nn.Softmax(dim=-1)(Z)[...,classes[2]].view(500, 500)
 
-        plt.imshow(torch.stack([R, G, B], dim=-1).cpu().swapaxes(0,1).numpy(), extent=(1.5*x_min, 1.5*x_max, 1.5*y_min, 1.5*y_max), aspect='auto')
-        ax = plt.gca()
-        
-        plotPolys(proj_net, ax=ax, x_min=1.5*x_min, x_max=1.5*x_max, y_min=1.5*y_min, y_max=1.5*y_max)
-        plt.scatter(proj_samples[:, 0].cpu().numpy(), proj_samples[:, 1].cpu().numpy(), c='white', s=80, linewidths=2, edgecolors='black')
-        plt.show()
+            plt.imshow(torch.stack([R, G, B], dim=-1).cpu().swapaxes(0,1).numpy(), extent=(1.5*x_min, 1.5*x_max, 1.5*y_min, 1.5*y_max), aspect='auto', origin='lower')
+            ax = plt.gca()
+            
+            plotPolys(proj_net, ax=ax, x_min=1.5*x_min, x_max=1.5*x_max, y_min=1.5*y_min, y_max=1.5*y_max)
+            plt.scatter(proj_samples[:, 0].cpu().numpy(), proj_samples[:, 1].cpu().numpy(), c='white', s=80, linewidths=2, edgecolors='black')
+            plt.show()
 
 print('Finished Training')
