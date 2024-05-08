@@ -1,17 +1,19 @@
 #pragma once
 #include "types.cuh"
 #include <stdio.h>
+#include <cassert>
 
 #define IDX(i, j, stride) ((i)* (stride) + (j)) // column major indexing for device arrays
 
 #if DEBUG
-#include <cassert>
 #define D(x) x
 #define CUDA_PRINTF(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
 #else
 #define D(x)
+#define CUDA_PRINTF(format, ...)
 #endif
-
+#define CUDA_PRINTF2(format, ...) printf("t_id=%d: " format, threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
+#define ASSERT(X) if(!(X)){printf("t_id=%d:\033[31mERROR: assertion failed: %s\033[0m\n", threadIdx.x + blockIdx.x * blockDim.x, #X); assert(X);}
 #ifndef EPSILON
 #define EPSILON 1e-5
 #endif
@@ -45,67 +47,39 @@ __device__ inline bool evaluates_to_zero(poly_idx poly_idx, float* values, u_int
 __device__ inline line line_from_values(poly_idx poly_ref, float* values, point* points, u_int16_t layer_width, u_int16_t l_idx){
     line l;
     u_int16_t len = poly_ref.get_len();
-    // heuristic to get points spaced far apart
+
     u_int8_t stepsize = len / 3;
     u_int16_t x_idx = poly_ref.get_start();
     u_int16_t y_idx = poly_ref.get_start() + stepsize;
     u_int16_t z_idx = poly_ref.get_start() + 2*stepsize;    
 
-    // get the points to interpolate between for the linear map TODO load the points in shared memory and then load all values for this points
     point x = points[x_idx];
     point y = points[y_idx];
     point z = points[z_idx];
-    //D(CUDA_PRINTF("x: (%f, %f), y: (%f, %f), z: (%f, %f)\n", x.x, x.y, y.x, y.y, z.x, z.y);)
 
     float x_val = values[x_idx * layer_width + l_idx];
     float y_val = values[y_idx * layer_width + l_idx];
     float z_val = values[z_idx * layer_width + l_idx];
-    //D(CUDA_PRINTF("x_val: %f, y_val: %f, z_val: %f\n", x_val, y_val, z_val);)
 
-    // elliminate the constant param of the linear map
-    point a = z - x;
-    point b = z - y;
-    //D(CUDA_PRINTF("a: (%f, %f), b: (%f, %f)\n", a.x, a.y, b.x, b.y);)
+    
+    y /= x_val/y_val;
+    z /= x_val/z_val;
 
-    float a_val = z_val - x_val;
-    float b_val = z_val - y_val;
-    //D(CUDA_PRINTF("a_val: %f, b_val: %f\n", a_val, b_val);)
+    y -= x;
+    z -= x;
 
-    // find the 0 level set of the plane spanned by a, b, c
-    float v1 = a.y * b_val - a_val * b.y;
-    float v2 = a_val * b.x - a.x * b_val;    
-    float norm = sqrt(v1*v1 + v2*v2);
-    //D(CUDA_PRINTF("v1: %f, v2: %f, norm: %f\n", v1, v2, norm);)
+    //-----------------the kernel of the linear system---------------------
 
-    if(norm <= EPSILON){
-        l.invalidate();
-        return l;
-    }
+    point b = y;
+    point v = z - y;
 
-#if DEBUG
-    if(norm <= EPSILON){
-        D(CUDA_PRINTF("\033[31mWARNING: Norm = %f\033[0m\n", norm);)
-        CUDA_PRINTF("norm: %f\n", norm);
-        for(int i = 0; i < len; i++){
-            CUDA_PRINTF("value[%u]: %f\n", i, values[(poly_ref.get_start() + i) * layer_width + l_idx]);
-        }        
-    }
-    if (norm <= EPSILON){
-        print_poly_values(poly_ref, values, l_idx, layer_width);
-    }
-    assert(norm > 0); //if this happens, the polygone is constant and should have been elliminated before
-#endif
-float d = a.y *b.x - a.x*b.y;
-    float mu = v1 * z.x + v2 * z.y - d * z_val;
-    //D(CUDA_PRINTF("mu: %f\n", mu);)
+    point v_orth = v.orth();
+    float mu = v_orth.dot(b);
 
-    v1/=norm;
-    v2/=norm;
-    mu/=norm;
-    //D(CUDA_PRINTF("normed - v1: %f, v2: %f, mu: %f\n", v1, v2, mu);)
+    //-----------------set the line----------------------------------------
 
-    l.set_n(v1, v2);
-    l.set_mu(mu); 
+    l.set_n(v_orth);
+    l.set_mu(mu);
 
     return l;
 }
@@ -118,22 +92,26 @@ __device__ inline u_int8_t find_point_intersection(point p, line l){
 
 // find the intersection of an edge with a line. INFINITY if the intersection is not in the polygon
 __device__ inline float find_edge_intersection(edge e, line l){
-    point v1 = e.get_v();
-    point v2 = l.get_v();
-    point b1 = e.get_b();
-    point b2 = l.get_b();
-    point b = {b2.x - b1.x,b2.y - b1.y};
+    point v = e.get_v();
+    point n = l.get_n();
+    point b = e.get_b();
+    float mu = l.get_mu();
+    
+    float norm = (v.l1_norm() + n.l1_norm())/2;
 
-    float d = v1.x*v2.y - v1.y*v2.x;
-    if(fabs(d) < EPSILON)
+    float d = n.dot(v);
+
+    if(fabs(d) == 0){
         return INFINITY;
+    }
 
-    float t = (v2.y * b.x - v2.x * b.y) / d;
-    //make t relative to the edge length
-    float norm = v1.norm();
+    float t = mu - n.dot(b);
+    t /= d;
 
-    if (t < EPSILON/norm || t > 1 - EPSILON/norm)
+    if(t < 0 || t > 1){
         return INFINITY;
+    }
+        
     return t;
 }
 
@@ -146,22 +124,24 @@ __device__ inline edge edge_from_points(point src, point dest){
 }
 
 
-#if DEBUG
 __device__ void print_poly(poly_idx &poly_ref, point* points){
-    CUDA_PRINTF("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
+    CUDA_PRINTF2("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
-        CUDA_PRINTF("point %u: (%f, %f)\n", i, points[poly_ref.get_start() + i].x, points[poly_ref.get_start() + i].y);
+        CUDA_PRINTF2("point %u: (%f, %f)\n", i, points[poly_ref.get_start() + i].x, points[poly_ref.get_start() + i].y);
     }
-    CUDA_PRINTF("\n");
+    CUDA_PRINTF2("\n");
 }
 
 __device__ void print_poly_values(poly_idx &poly_ref, float* values, u_int32_t l_idx, u_int32_t layer_width){
-    CUDA_PRINTF("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
+    CUDA_PRINTF2("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
-        CUDA_PRINTF("point %u: %f\n", i, values[(poly_ref.get_start() + i) * layer_width + l_idx]);
+        CUDA_PRINTF2("point %u: %f\n", i, values[(poly_ref.get_start() + i) * layer_width + l_idx]);
     }
-    CUDA_PRINTF("\n");
+    CUDA_PRINTF2("\n");
 }
+
+#if DEBUG
+
 
 __device__ bool is_poly_healthy(poly_idx poly_ref, point* points){
     point previous = points[poly_ref.get_start() + poly_ref.get_len() - 1];    

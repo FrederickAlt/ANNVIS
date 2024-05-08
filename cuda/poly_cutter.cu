@@ -1,5 +1,5 @@
 #define EPSILON 1e-5
-#define DEBUG 0
+#define DEBUG 1
 #define SHARED_MEMORY 64 * 1024
 
 #include "types.cuh"
@@ -109,7 +109,6 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, point* points, poly_id
         points[poly_b_start + i] = points[temp_start + i];
         points[temp_start + i].invalidate();
     }
-
     
     //invalidate old points
     u_int32_t remaining_points_start = poly_b_start + len_b;
@@ -144,9 +143,8 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, point* points, poly_id
 // TODO: change loop per line over poly's. Wait until all threads have a poly to cut or are finished before cutting
 __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, point* points, poly_idx* poly_idxs, u_int16_t layer_width, u_int32_t &last_poly_offset, u_int32_t &last_point_offset, u_int32_t first_point_offset){
     
-    point intersect_pts[2];
-    u_int8_t intersect_idx[2];
-    bool is_corner[2] = {false, false};
+    point intersect_pts[6];
+    u_int8_t intersect_idx[6];
     u_int16_t intersect_count = 0;
         
     for(u_int16_t i = 0; i < poly_ref.get_len(); i++){
@@ -159,53 +157,65 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, point* po
         // is there an intersection?
         if (t != INFINITY){
             intersect_pts[intersect_count] = e(t);
-            float d1 = (intersect_pts[intersect_count] - src).norm();
-            float d2 = (intersect_pts[intersect_count] - dest).norm();
-            if(d1 < EPSILON){
-                is_corner[intersect_count] = true;
-                intersect_idx[intersect_count++] = i;
-            }
-            else if(d2 < EPSILON){
-                is_corner[intersect_count] = true;
-                intersect_idx[intersect_count] = (i+1)%poly_ref.get_len();
-                i++;
-            }
-            else{
-                intersect_idx[intersect_count++] = i;
-            }
-            D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f) in point (%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)
-            if(intersect_count == 2){                 
-                if((intersect_pts[0] - intersect_pts[1]).norm() < EPSILON){
-                    intersect_count--;
-                    continue;
-                }
-                make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], last_poly_offset, last_point_offset, first_point_offset, is_corner[0], is_corner[1]);
-                return;
-            }
+            intersect_idx[intersect_count++] = i;            
+            D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f) in point (%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)            
         }
         else if(find_point_intersection(src, cutting_line)){
             D(CUDA_PRINTF("corner found\n");)
             intersect_pts[intersect_count] = points[poly_ref.get_start() + i];
-            intersect_idx[intersect_count] = i;
-            is_corner[intersect_count] = true;
-            intersect_count++;
-            if(intersect_count == 2){
-                D(CUDA_PRINTF("line: v=(%f,%f), b=(%f,%f) intersected corner (%f,%f).\n", cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)
-                // check that we don't add an existing__syncthreads() line
-                if((intersect_pts[0] - intersect_pts[1]).norm() < EPSILON){
-                    intersect_count--;
-                    continue;
-                }
-                if(is_corner[0] && is_corner[1])
-                    if(abs(intersect_idx[0] - intersect_idx[1]) == 1 || abs(intersect_idx[0] - intersect_idx[1]) == poly_ref.get_len() - 1)
-                        return;                
-                make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], last_poly_offset, last_point_offset, first_point_offset, is_corner[0], is_corner[1]);
-                return;
+            intersect_idx[intersect_count++] = i;
+            D(CUDA_PRINTF("line: v=(%f,%f), b=(%f,%f) intersected corner (%f,%f).\n", cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)
+        }
+    }
+
+    //find the pair of points that are furthest apart
+    u_int8_t best_idxs[2];
+    float max_dist = 0;
+    for(u_int8_t i = 0; i < intersect_count; i++){
+        for(u_int8_t j = i+1; j < intersect_count; j++){
+            float dist = intersect_pts[i].distance(intersect_pts[j]);
+            if(dist > max_dist){
+                max_dist = dist;
+                best_idxs[0] = i;
+                best_idxs[1] = j;
             }
         }
-        D(else)
-            D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) not intersected by: v=(%f,%f), b=(%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y);)
     }
+
+    // irrelevant intersection
+    if(max_dist < EPSILON)
+        return;
+
+    bool is_corner[2] = {false,false};
+    //check if the points are corners
+    for(u_int8_t i = 0; i < 2; i++){
+        for(u_int8_t j = 0; j < poly_ref.get_len(); j++){
+            point diff = intersect_pts[best_idxs[i]] - points[poly_ref.get_start() + j];
+            if(diff.l1_norm() < EPSILON){
+                is_corner[i] = true;
+                intersect_idx[best_idxs[i]] = j;
+                break;
+            }
+        }
+    }
+
+    u_int8_t idx_a = best_idxs[0];
+    u_int8_t idx_b = best_idxs[1];
+
+    //are the points direct neighbours? Then the resulting polygon would be degenerated so skip
+    if((intersect_idx[idx_a] + 1)%poly_ref.get_len() == intersect_idx[idx_b] || (intersect_idx[idx_b] + 1)%poly_ref.get_len() == intersect_idx[idx_a]){        
+        D(CUDA_PRINTF("neighbouring points found\n");)
+        return;
+    }
+
+    //are the points the same? Then skip. We only intersected a corner
+    if(intersect_pts[idx_a] == intersect_pts[idx_b]){
+        CUDA_PRINTF("Identical points found\n");
+        return;
+    }
+
+    // make new polygons
+    make_new_poly(poly_idxs, points, poly_ref, intersect_pts[idx_a], intersect_pts[idx_b], intersect_idx[idx_a], intersect_idx[idx_b], last_poly_offset, last_point_offset, first_point_offset, is_corner[0], is_corner[1]);
     
     D(CUDA_PRINTF("no intersection found.\n");)
     //assert(false); // should not happen
@@ -285,9 +295,9 @@ __device__ inline bool find_next_intersected_poly(point* points,float* values, u
         poly_idx &cur_poly = poly_idxs[cur_poly_offset];
 
         for(point *corner = points + cur_poly.get_start(); corner < points + cur_poly.get_start() + cur_poly.get_len(); corner++){
-            if(intersection(*corner) <EPSILON)
+            if(intersection(*corner) < 0)
                 smaller = true;
-            else if(intersection(*corner) > EPSILON)
+            else if(intersection(*corner) > 0)
                 larger = true;
 
             if(smaller && larger)

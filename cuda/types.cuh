@@ -9,8 +9,8 @@
 #else
 #define D(x)
 #endif
-//#define CUDA_PRINTF(format, ...) if(threadIdx.x + blockIdx.x * blockDim.x==277)printf(format, ##__VA_ARGS__)
-// #define CUDA_PRINTF(format, ...)
+
+#define ASSERT(X) if(!(X)){printf("t_id=%d:\033[31mERROR: assertion failed: %s\033[0m\n", threadIdx.x + blockIdx.x * blockDim.x, #X); assert(X);}
 
 struct point;
 
@@ -87,16 +87,13 @@ struct point{
         return p;
     }
 
-    __device__ inline float norm(){
-        return sqrt(x * x + y * y);
+    //l1 distance for numerical stability
+    __device__ inline float distance(const point& other){
+        return fabs(x - other.x) + fabs(y - other.y);
     }
 
-    __device__ inline point normed(){
-        float l = norm();
-        point p;
-        p.x = x / l;
-        p.y = y / l;
-        return p;
+    __device__ inline float l1_norm(){
+        return fabs(x) + fabs(y);
     }
 
     __device__ bool is_valid(){
@@ -159,14 +156,12 @@ struct line{
         return n.x * p.x + n.y * p.y - get_mu();
     }
 
-    __device__ inline void set_n(point n){
-        D(assert(fabs(n.x * n.x + n.y * n.y - 1) < 0.0001);)
+    __device__ inline void set_n(point n){        
         this->n.x = n.x;
         this->n.y = n.y;
     }
 
-    __device__ inline void set_n(float x, float y){
-        D(assert(fabs(x * x + y * y - 1) < 0.0001);)
+    __device__ inline void set_n(float x, float y){        
         this->n.x = x;
         this->n.y = y;
     }
