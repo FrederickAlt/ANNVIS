@@ -13,8 +13,8 @@ from copy import deepcopy
 import matplotlib
 
 
-BATCH_SIZE = 20
-DEBUG = True
+BATCH_SIZE = 1
+DEBUG = False
 COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 128
 CUTTING_LINES_BINS = 12
@@ -256,7 +256,51 @@ def plot_polys(points, poly_idxs,ax):
             lines.append([p1,p2])
     lc = matplotlib.collections.LineCollection(lines, color='black')
     ax.add_collection(lc)
-    
+    ax.autoscale()
+    ax.margins(0.1)
+    plt.show()
+
+
+
+def tune_lr(net, epochs, optim_class):
+
+    learningrates = np.logspace(-5, -1, 4)
+
+    accs = []
+
+    for lr in learningrates:
+        net_copy = deepcopy(net)
+        if isinstance(optim_class, torch.optim.SGD):
+            optimizer = optim_class(net_copy.parameters(), lr=lr, momentum=0.9)
+        else:
+            optimizer = optim_class(net_copy.parameters(), lr=lr)
+        for epoch in range(epochs):
+            for i, (images, labels) in enumerate(train_loader):
+                images = images.view(-1, 28*28).to(device, non_blocking=True)
+                labels = labels.to(device, non_blocking=True)
+
+                optimizer.zero_grad()
+                outputs = net_copy(images)
+                loss = criterion(outputs, labels)
+                loss.backward()
+                optimizer.step()
+
+                if (i+1) % 100 == 0:
+                    print(f'Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(train_loader)}], Loss: {loss.item():.4f}')
+        
+        acc = 0
+        for i, (images, labels) in enumerate(test_loader):
+            images = images.view(-1, 28*28).to(device)
+            labels = labels.to(device)
+            outputs = net_copy(images)
+            acc += torch.sum(torch.argmax(outputs, dim=1) == labels).item()
+        print(f"Accuracy with lr={lr}: {acc/len(test_data)}")
+        accs.append(acc/len(test_data))
+
+    best_lr = learningrates[np.argmax(accs)]
+    print(f"Best lr: {best_lr}")
+    return best_lr    
+
 
 def plot_network(ax, x_min, x_max, y_min, y_max, net):
     X = np.linspace(x_min, x_max, 100)
