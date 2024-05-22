@@ -1,5 +1,5 @@
-#define EPSILON 1e-6
-#define DEBUG 0
+#define EPSILON 1e-5
+#define DEBUG 2
 #define SHARED_MEMORY 64 * 1024
 
 #include "types.cuh"
@@ -32,7 +32,11 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, point* points, poly_id
     }    
 
     // calculate the length of the new polygons    
-    D(assert(before_a != before_b);)
+    D(if (before_a == before_b)){
+        D(CUDA_PRINTF("\033[31mWARNING: before_a == before_b, a=(%f,%f), b=(%f,%f)\033[0m\n", a.x,a.y, b.x,b.y);)
+        D(CUDA_PRINTF("Their distance is %f >= %f\n", (a-b).norm(), EPSILON);)
+        D(assert(before_a != before_b);)
+    }    
     u_int8_t len_a;
     if((before_b - before_a) >= 0){
         D(CUDA_PRINTF("len_a = %d\n", (before_b - before_a) + 2);)
@@ -153,33 +157,35 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, point* po
         point src = points[poly_ref.get_start() + i]; // where the line originates from
         point dest = points[poly_ref.get_start() + (i+1)%poly_ref.get_len()]; // where it goes to
         edge e = edge_from_points(src, dest);
-        
+
+        D(CUDA_PRINTF("Processing edge b=(%f,%f), v=(%f,%f)\n", e.b.x, e.b.y, e.v.x, e.v.y);)
+               
         // check if the line intersects the edge
         float t = find_edge_intersection(e, cutting_line);
         // is there an intersection?
         if (t != INFINITY){
             intersect_pts[intersect_count] = e(t);            
 
-            if(intersect_count > 0){
-                if((intersect_pts[0] - intersect_pts[1]).norm() < EPSILON){
-                    intersect_count--;
+            if(intersect_count > 0)
+                if((intersect_pts[0] - intersect_pts[1]).norm() < EPSILON)
                     continue;
-                }
-            }
+            
             if((intersect_pts[intersect_count] - dest).norm() < EPSILON){
+                D(CUDA_PRINTF("dest-Corner intersected\n");)
                 is_corner[intersect_count] = true;
-                intersect_idx[intersect_count++] = i;
+                intersect_idx[intersect_count++] = (i+ (poly_ref.get_len()+1))%poly_ref.get_len();
             }
             else if((intersect_pts[intersect_count] - src).norm() < EPSILON){                
+                D(CUDA_PRINTF("src-Corner intersected\n");)
                 is_corner[intersect_count] = true;   
-                intersect_idx[intersect_count++] = (i+ (poly_ref.get_len()-1))%poly_ref.get_len();
-            }            
+                intersect_idx[intersect_count++] = i;
+            }
             else{
                 is_corner[intersect_count] = false;
                 intersect_idx[intersect_count++] = i;
-            }            
+            }
             
-            D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f) in point (%f,%f)\n", e.get_v().x, e.get_v().y, e.get_b().x, e.get_b().y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)
+            D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f) in point (%f,%f)\n", e.v.x, e.v.y, e.b.x, e.b.y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)
             if(intersect_count == 2){                 
                 if((intersect_pts[0] - intersect_pts[1]).norm() < EPSILON){
                     intersect_count--;
@@ -343,7 +349,9 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
         #endif
         while(!poly_found){
             poly_found = find_next_intersected_poly(points, values, points_offsets, poly_idxs, layer_width, last_poly_offset, cur_poly_offset, last_poly_to_process, intersection);
-            if(!poly_found){
+            D(if(poly_found))
+                D(CUDA_PRINTF("found intersecting poly %u\n", cur_poly_offset);)
+            if(!poly_found){ //finished cutting all polys with current line
                 if(cut_count == batchsize)
                         goto pre_exit;
                 if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx, cut_count)){

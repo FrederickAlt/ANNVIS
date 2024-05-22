@@ -88,7 +88,7 @@ struct point{
     }
 
     __device__ inline float norm(){
-        return sqrt(x * x + y * y);
+        return abs(x) + abs(y);
     }
 
     __device__ inline point normed(){
@@ -111,40 +111,15 @@ struct point{
 
 
 struct edge{
-    private:
     point b;
     point v;
 
-    public:
     __device__ inline point operator()(const float& other){
         point p;
         p.x = b.x + v.x * other;
         p.y = b.y + v.y * other;
         return p;
     };
-
-    __device__ inline void set_b(point b){
-        this->b = b;
-    }
-
-    __device__ inline void set_v(point v){
-        this->v.x = v.x;
-        this->v.y = v.y;
-    }
-
-    __device__ inline point get_b(){
-        point p;
-        p.x = b.x;
-        p.y = b.y;
-        return p;
-    }
-
-    __device__ inline point get_v(){
-        point p;
-        p.x = v.x;
-        p.y = v.y;
-        return p;
-    }
 };
 
 // line as <x,v> = mu
@@ -159,14 +134,12 @@ struct line{
         return n.x * p.x + n.y * p.y - get_mu();
     }
 
-    __device__ inline void set_n(point n){
-        D(assert(fabs(n.x * n.x + n.y * n.y - 1) < 0.0001);)
+    __device__ inline void set_n(point n){        
         this->n.x = n.x;
         this->n.y = n.y;
     }
 
-    __device__ inline void set_n(float x, float y){
-        D(assert(fabs(x * x + y * y - 1) < 0.0001);)
+    __device__ inline void set_n(float x, float y){        
         this->n.x = x;
         this->n.y = y;
     }

@@ -13,7 +13,7 @@
 #endif
 
 #ifndef EPSILON
-#define EPSILON 1e-6
+#define EPSILON 1e-5
 #endif
 
 #define mainPrint(...) if(threadIdx.x == 0 && blockIdx.x == 0) printf(__VA_ARGS__)
@@ -74,7 +74,7 @@ __device__ inline line line_from_values(poly_idx poly_ref, float* values, point*
     // find the 0 level set of the plane spanned by a, b, c
     float v1 = a.y * b_val - a_val * b.y;
     float v2 = a_val * b.x - a.x * b_val;    
-    float norm = sqrt(v1*v1 + v2*v2);
+    float norm = abs(v1) + abs(v2);
     //D(CUDA_PRINTF("v1: %f, v2: %f, norm: %f\n", v1, v2, norm);)
 
     if(norm <= EPSILON){
@@ -118,8 +118,8 @@ __device__ inline u_int8_t find_point_intersection(point p, line l){
 
 // find the intersection of an edge with a line. INFINITY if the intersection is not in the polygon
 __device__ inline float find_edge_intersection(edge e, line l){
-    point v = e.get_v();
-    point b = e.get_b();
+    point v = e.v;
+    point b = e.b;
     point n = l.get_n();
     float mu = l.get_mu();    
 
@@ -143,8 +143,8 @@ __device__ inline float find_edge_intersection(edge e, line l){
 
 __device__ inline edge edge_from_points(point src, point dest){
     edge l;
-    l.set_v(dest - src);
-    l.set_b(src);
+    l.v = dest - src;
+    l.b = src;
     return l;
 }
 

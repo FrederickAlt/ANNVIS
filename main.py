@@ -2,13 +2,9 @@
 from matplotlib import pyplot as plt
 import torch
 import ctypes
-from math import ceil
 import numpy as np
 import sys
 import time
-from line_profiler import LineProfiler
-import torchvision
-import net_plotter
 from copy import deepcopy
 import matplotlib
 
@@ -222,6 +218,8 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             intersection_counts = intersection_counts[first_processed_poly_idx:] # remove the non-cut poly's
             
 
+            last_len = len(poly_idxs)
+
             dbg_print("cutting polygone")                 
             points, poly_idxs = cutting_kernel( points, 
                             values, 
@@ -229,6 +227,9 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
                             intersection_counts,
                             bin_edge_offsets,
                             layer_width)     
+            
+            if(len(poly_idxs) == last_len):
+                more_lines = False                
 
 
     torch.set_default_device('cpu')
@@ -324,6 +325,7 @@ if __name__ == "__main__":
     except:
         pass
 
+    torch.manual_seed(2)
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     net = torch.nn.Sequential(
