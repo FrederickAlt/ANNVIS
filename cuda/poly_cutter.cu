@@ -242,7 +242,7 @@ __device__ inline void densify_points(poly_idx * poly_idxs, point* points, u_int
 
 
 //TODO: <v,x> > mu berechnen fuer x in polygon
-__device__ inline bool find_next_line(point* points,float* values,poly_idx* poly_idxs, poly_idx &initial_poly, u_int32_t &layer_width, line &intersection, u_int32_t &l_idx, u_int32_t &cut_count){
+__device__ inline bool find_next_line(point* points,float* values,poly_idx* poly_idxs, poly_idx &initial_poly, u_int32_t &layer_width, line &intersection, u_int32_t &l_idx){
 
     for(; l_idx<layer_width; l_idx++){
         if(evaluates_to_zero(initial_poly, values, layer_width, l_idx)){
@@ -257,7 +257,6 @@ __device__ inline bool find_next_line(point* points,float* values,poly_idx* poly
             if(!intersection.is_valid())
                 continue;                
             D(CUDA_PRINTF("found line (%p,%u): v=(%f,%f), b=(%f,%f)\n", &initial_poly, l_idx, intersection.get_v().x, intersection.get_v().y, intersection.get_b().x, intersection.get_b().y);)
-            cut_count++;
             l_idx++; // because we return after, increment the line            
             return true;
         }
@@ -326,12 +325,11 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
     
 
     u_int32_t l_idx = 0;
-    u_int32_t cut_count = 0;
     line intersection;    
     u_int32_t last_poly_to_process = last_poly_offset; // next line cuts all current polys
     u_int32_t cur_poly_offset = first_poly_offset; // start over    
     bool poly_found = false;
-    if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx, cut_count)){
+    if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx)){
         D(CUDA_PRINTF("\033[31mWARNING: no lines to cut for poly %u at address %p\033[0m\n", glob_idx, &initial_poly);)
         goto pre_exit;
     }
@@ -352,9 +350,7 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
             D(if(poly_found))
                 D(CUDA_PRINTF("found intersecting poly %u\n", cur_poly_offset);)
             if(!poly_found){ //finished cutting all polys with current line
-                if(cut_count == batchsize)
-                        goto pre_exit;
-                if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx, cut_count)){
+                if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx)){
                     D(CUDA_PRINTF("no more lines to cut\n");)
                     goto pre_exit;
                 }
@@ -367,13 +363,15 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
                 
         D(CUDA_PRINTF("------------------------------------------- cutting poly ----------------------------\n");)        
         cut_poly(poly_idxs[cur_poly_offset], intersection, points, poly_idxs, layer_width, last_poly_offset, last_point_offset, first_point_offset);
+        if(last_poly_offset - first_poly_offset + 1 >= (batchsize*batchsize + batchsize)/2 + 1){
+            goto pre_exit;
+        }
         cur_poly_offset++;
         poly_found = false;
 #if DEBUG
         
         if(last_poly_offset >= new_poly_offsets[glob_idx+1]){
             CUDA_PRINTF("\033[31mERROR: last_poly_offset %u exceeded upper bound %u\033[0m\n", last_poly_offset, new_poly_offsets[glob_idx+1]);
-            CUDA_PRINTF("total generated polys: %u from %u intersecting lines.\n", last_poly_offset - new_poly_offsets[glob_idx] + 1, cut_count);
             assert(last_poly_offset < new_poly_offsets[glob_idx+1]);
         }
 #endif

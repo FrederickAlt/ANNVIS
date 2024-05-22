@@ -42,7 +42,7 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
 
     dbg_print("calculating new poly offsets")
     poly_upper_bounds = torch.empty(len(intersection_counts) + 1, dtype=torch.int32) 
-    poly_upper_bounds[1:] = ((intersection_counts+1)**2 + (intersection_counts+1))/2 + 1 # worst case scenario for new poly's
+    poly_upper_bounds[1:] = (intersection_counts**2 + intersection_counts)/2 + 1 # worst case scenario for new poly's
     poly_upper_bounds[0] = len(poly_idxs) # start the first offset after the old poly's
     new_poly_offsets = torch.cumsum(poly_upper_bounds, dim=0, dtype=torch.int32) # calculate the offset where new poly's are insterted by each thread
 
@@ -203,7 +203,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
 
             dbg_print("calculating intersections of")            
             intersection_counts = torch.empty(len(poly_idxs), dtype=torch.int16)
-            more_lines = intersect_counter(poly_idxs,points, values, intersection_counts, layer_width)
+            intersect_counter(poly_idxs,points, values, intersection_counts, layer_width)
                 
 
             # TODO maybe find intersections should stop after batchsize is reached
@@ -229,7 +229,10 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
                             layer_width)     
             
             if(len(poly_idxs) == last_len):
-                more_lines = False                
+                more_lines = False
+            else:
+                more_lines = True
+                
 
 
     torch.set_default_device('cpu')
