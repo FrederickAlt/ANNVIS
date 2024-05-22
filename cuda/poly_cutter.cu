@@ -1,5 +1,5 @@
 #define EPSILON 1e-5
-#define DEBUG 2
+#define DEBUG 0
 #define SHARED_MEMORY 64 * 1024
 
 #include "types.cuh"
@@ -187,7 +187,7 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, point* po
             
             D(CUDA_PRINTF("edge v=(%f,%f), b=(%f,%f) intersected by line v=(%f,%f), b=(%f,%f) in point (%f,%f)\n", e.v.x, e.v.y, e.b.x, e.b.y, cutting_line.get_v().x, cutting_line.get_v().y, cutting_line.get_b().x, cutting_line.get_b().y, intersect_pts[intersect_count-1].x, intersect_pts[intersect_count-1].y);)
             if(intersect_count == 2){                 
-                if((intersect_pts[0] - intersect_pts[1]).norm() < EPSILON){
+                if((intersect_pts[0] - intersect_pts[1]).norm() < EPSILON or (intersect_idx[0] == intersect_idx[1])){
                     intersect_count--;
                     continue;
                 }

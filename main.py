@@ -9,7 +9,7 @@ from copy import deepcopy
 import matplotlib
 
 
-BATCH_SIZE = 1
+BATCH_SIZE = 10
 DEBUG = False
 COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 128
@@ -331,122 +331,39 @@ if __name__ == "__main__":
     torch.manual_seed(2)
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    net = torch.nn.Sequential(
-        torch.nn.Linear(2, 20),        
-        torch.nn.ReLU(),
-        torch.nn.Linear(20, 20),        
-        torch.nn.ReLU(),
-        torch.nn.Linear(20, 10)
-    ).to(device)
-
-    points, poly_idxs = generate_polys(net, -10,10,-10,10)
-
-    print(len(poly_idxs))
-
-    with torch.no_grad():    
-        x = np.linspace(-10, 10, 1000)
-        y = np.linspace(-10, 10, 1000)
-        X, Y = np.meshgrid(x, y)
-        Z = np.zeros_like(X)
-
-        input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
-
-        # Process the input in batches through the network slices
-        results_2 = net[:2](input_tensor).cpu().numpy() > 0
-        results_4 = net[:4](input_tensor).cpu().numpy() > 0
-
-        # Sum the true values in each row for both results (axis=1 sums across columns)
-        sums_2 = results_2.sum(axis=1)
-        sums_4 = results_4.sum(axis=1)
-
-        # Combine the sums and reshape back to the original shape (1000, 1000)
-        Z = (sums_2 + sums_4).reshape(1000, 1000)
-        
-        plt.contourf(X, Y, Z, levels=100, cmap='jet')
-        plt.colorbar()
-
-    ax = plt.gca()
-    plot_polys(points, poly_idxs,ax=ax)
-
-    plt.figure()
-    with torch.no_grad():
-        x = np.linspace(-10, 10, 1000)
-        y = np.linspace(-10, 10, 1000)
-        X, Y = np.meshgrid(x, y)
-        XY = np.stack((X,Y), axis=2).reshape(-1,2)
-        XY = torch.tensor(XY, dtype=torch.float32).to(device)
-        Z = net(XY).sum(dim=1).cpu().detach().numpy()
-        Z = Z.reshape(1000,1000)
-        plt.contourf(X, Y, Z, levels=100, cmap='jet')
-        plt.colorbar()
-
-    plt.show()
-
-    # from torch import nn
-
-    # class embedding_layer(torch.nn.Module):
-    #     def __init__(self, conv, mean, directions):
-    #         super().__init__()
-    #         self.conv = conv
-    #         self.mean = mean
-    #         self.directions = directions                    
-
-    #     def forward(self, x):
-    #         out_shape = (x.shape[0],1, *self.mean.shape)
-    #         embedded_vect = x.view(x.shape[0],-1)@self.directions.view(2,-1) 
-    #         return self.conv(embedded_vect.view(out_shape )+ self.mean.unsqueeze(0))
-
-
-
-
-    # state = torch.load("conv.model")
-    # mean = state["mean"].to(torch.float32)
-    # directions = state["directions"].to(torch.float32)
-    
-    # net = nn.Sequential(
-    # embedding_layer(
-    # nn.Conv2d(1, 4, kernel_size=3, stride=2, padding=1),
-    # mean,
-    # directions
-    # ),
-    # nn.ReLU(),
-    # nn.Conv2d(4, 4*2, kernel_size=3, stride=2, padding=1),
-    # nn.ReLU(),
-    # nn.Flatten(),
-    # nn.Linear(8*7*7, 10),
-    # nn.Softmax(dim=1)
+    # net = torch.nn.Sequential(
+    #     torch.nn.Linear(2, 20),        
+    #     torch.nn.ReLU(),
+    #     torch.nn.Linear(20, 20),        
+    #     torch.nn.ReLU(),
+    #     torch.nn.Linear(20, 10)
     # ).to(device)
 
-    # del state['mean']
-    # del state['directions']
-
-    # net.load_state_dict(state)
-    # net
     # points, poly_idxs = generate_polys(net, -10,10,-10,10)
 
     # print(len(poly_idxs))
 
-    # # with torch.no_grad():    
-    # #     x = np.linspace(-10, 10, 1000)
-    # #     y = np.linspace(-10, 10, 1000)
-    # #     X, Y = np.meshgrid(x, y)
-    # #     Z = np.zeros_like(X)
+    # with torch.no_grad():    
+    #     x = np.linspace(-10, 10, 1000)
+    #     y = np.linspace(-10, 10, 1000)
+    #     X, Y = np.meshgrid(x, y)
+    #     Z = np.zeros_like(X)
 
-    # #     input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
+    #     input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
 
-    # #     # Process the input in batches through the network slices
-    # #     results_2 = net[:2](input_tensor).cpu().numpy() > 0
-    # #     results_4 = net[:4](input_tensor).cpu().numpy() > 0
+    #     # Process the input in batches through the network slices
+    #     results_2 = net[:2](input_tensor).cpu().numpy() > 0
+    #     results_4 = net[:4](input_tensor).cpu().numpy() > 0
 
-    # #     # Sum the true values in each row for both results (axis=1 sums across columns)
-    # #     sums_2 = results_2.sum(axis=1)
-    # #     sums_4 = results_4.sum(axis=1)
+    #     # Sum the true values in each row for both results (axis=1 sums across columns)
+    #     sums_2 = results_2.sum(axis=1)
+    #     sums_4 = results_4.sum(axis=1)
 
-    # #     # Combine the sums and reshape back to the original shape (1000, 1000)
-    # #     Z = (sums_2 + sums_4).reshape(1000, 1000)
+    #     # Combine the sums and reshape back to the original shape (1000, 1000)
+    #     Z = (sums_2 + sums_4).reshape(1000, 1000)
         
-    # #     plt.contourf(X, Y, Z, levels=100, cmap='jet')
-    # #     plt.colorbar()
+    #     plt.contourf(X, Y, Z, levels=100, cmap='jet')
+    #     plt.colorbar()
 
     # ax = plt.gca()
     # plot_polys(points, poly_idxs,ax=ax)
@@ -463,4 +380,87 @@ if __name__ == "__main__":
     #     plt.contourf(X, Y, Z, levels=100, cmap='jet')
     #     plt.colorbar()
 
-    # plt.show()    
+    # plt.show()
+
+    from torch import nn
+
+    class embedding_layer(torch.nn.Module):
+        def __init__(self, conv, mean, directions):
+            super().__init__()
+            self.conv = conv
+            self.mean = mean
+            self.directions = directions                    
+
+        def forward(self, x):
+            out_shape = (x.shape[0],1, *self.mean.shape)
+            embedded_vect = x.view(x.shape[0],-1)@self.directions.view(2,-1) 
+            return self.conv(embedded_vect.view(out_shape )+ self.mean.unsqueeze(0))
+
+
+
+
+    state = torch.load("conv.model")
+    mean = state["mean"].to(torch.float32)
+    directions = state["directions"].to(torch.float32)
+    
+    net = nn.Sequential(
+    embedding_layer(
+    nn.Conv2d(1, 4, kernel_size=3, stride=2, padding=1),
+    mean,
+    directions
+    ),
+    nn.ReLU(),
+    nn.Conv2d(4, 4*2, kernel_size=3, stride=2, padding=1),
+    nn.ReLU(),
+    nn.Flatten(),
+    nn.Linear(8*7*7, 10),
+    nn.Softmax(dim=1)
+    ).to(device)
+
+    del state['mean']
+    del state['directions']
+
+    net.load_state_dict(state)
+    net
+    points, poly_idxs = generate_polys(net, -10,10,-10,10)
+
+    print(len(poly_idxs))
+
+    # with torch.no_grad():    
+    #     x = np.linspace(-10, 10, 1000)
+    #     y = np.linspace(-10, 10, 1000)
+    #     X, Y = np.meshgrid(x, y)
+    #     Z = np.zeros_like(X)
+
+    #     input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
+
+    #     # Process the input in batches through the network slices
+    #     results_2 = net[:2](input_tensor).cpu().numpy() > 0
+    #     results_4 = net[:4](input_tensor).cpu().numpy() > 0
+
+    #     # Sum the true values in each row for both results (axis=1 sums across columns)
+    #     sums_2 = results_2.sum(axis=1)
+    #     sums_4 = results_4.sum(axis=1)
+
+    #     # Combine the sums and reshape back to the original shape (1000, 1000)
+    #     Z = (sums_2 + sums_4).reshape(1000, 1000)
+        
+    #     plt.contourf(X, Y, Z, levels=100, cmap='jet')
+    #     plt.colorbar()
+
+    ax = plt.gca()
+    plot_polys(points, poly_idxs,ax=ax)
+
+    plt.figure()
+    with torch.no_grad():
+        x = np.linspace(-10, 10, 1000)
+        y = np.linspace(-10, 10, 1000)
+        X, Y = np.meshgrid(x, y)
+        XY = np.stack((X,Y), axis=2).reshape(-1,2)
+        XY = torch.tensor(XY, dtype=torch.float32).to(device)
+        Z = net(XY).sum(dim=1).cpu().detach().numpy()
+        Z = Z.reshape(1000,1000)
+        plt.contourf(X, Y, Z, levels=100, cmap='jet')
+        plt.colorbar()
+
+    plt.show()    
