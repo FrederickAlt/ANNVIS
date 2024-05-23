@@ -242,7 +242,7 @@ __device__ inline void densify_points(poly_idx * poly_idxs, point* points, u_int
 
 
 //TODO: <v,x> > mu berechnen fuer x in polygon
-__device__ inline bool find_next_line(point* points,float* values,poly_idx* poly_idxs, poly_idx &initial_poly, u_int32_t &layer_width, line &intersection, u_int32_t &l_idx){
+__device__ inline bool find_next_line(point* points,float* values,poly_idx* poly_idxs, poly_idx &initial_poly, u_int32_t &layer_width, line &intersection, u_int32_t &l_idx, u_int32_t &cut_count){
 
     for(; l_idx<layer_width; l_idx++){
         if(evaluates_to_zero(initial_poly, values, layer_width, l_idx)){
@@ -257,6 +257,7 @@ __device__ inline bool find_next_line(point* points,float* values,poly_idx* poly
             if(!intersection.is_valid())
                 continue;                
             D(CUDA_PRINTF("found line (%p,%u): v=(%f,%f), b=(%f,%f)\n", &initial_poly, l_idx, intersection.get_v().x, intersection.get_v().y, intersection.get_b().x, intersection.get_b().y);)
+            cut_count++;
             l_idx++; // because we return after, increment the line            
             return true;
         }
@@ -308,7 +309,7 @@ __device__ inline  void invalidate_initial_poly(poly_idx &poly_ref, point* point
 
 
 __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *points_offsets, poly_idx* poly_idxs, u_int32_t *new_poly_offsets, u_int32_t layer_width,
-                                    u_int32_t processed_poly_count, u_int8_t batchsize){
+                                    u_int32_t processed_poly_count, u_int8_t batchsize, u_int32_t *last_lines, u_int32_t last_line){
     
     u_int32_t glob_idx = threadIdx.x + blockIdx.x * blockDim.x;
     D(mainPrint("kernel start\n");)
@@ -324,12 +325,13 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
     deepcopy_initial_poly(initial_poly, points, poly_idxs, last_poly_offset, last_point_offset);
     
 
-    u_int32_t l_idx = 0;
+    u_int32_t l_idx = last_line+1;
+    u_int32_t cut_count = 0;
     line intersection;    
     u_int32_t last_poly_to_process = last_poly_offset; // next line cuts all current polys
     u_int32_t cur_poly_offset = first_poly_offset; // start over    
-    bool poly_found = false;
-    if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx)){
+    bool poly_found = false;        
+    if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx, cut_count)){
         D(CUDA_PRINTF("\033[31mWARNING: no lines to cut for poly %u at address %p\033[0m\n", glob_idx, &initial_poly);)
         goto pre_exit;
     }
@@ -350,7 +352,10 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
             D(if(poly_found))
                 D(CUDA_PRINTF("found intersecting poly %u\n", cur_poly_offset);)
             if(!poly_found){ //finished cutting all polys with current line
-                if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx)){
+                if(cut_count == batchsize)
+                    goto pre_exit;
+
+                if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx, cut_count)){
                     D(CUDA_PRINTF("no more lines to cut\n");)
                     goto pre_exit;
                 }
@@ -363,9 +368,6 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
                 
         D(CUDA_PRINTF("------------------------------------------- cutting poly ----------------------------\n");)        
         cut_poly(poly_idxs[cur_poly_offset], intersection, points, poly_idxs, layer_width, last_poly_offset, last_point_offset, first_point_offset);
-        if(last_poly_offset - first_poly_offset + 1 >= (batchsize*batchsize + batchsize)/2 + 1){
-            goto pre_exit;
-        }
         cur_poly_offset++;
         poly_found = false;
 #if DEBUG
@@ -402,22 +404,49 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
     CUDA_PRINTF("###############################################################\n");
 #endif
     invalidate_initial_poly(initial_poly, points);
+        
+    extern __shared__ u_int32_t local_l_idx[];
+    local_l_idx[threadIdx.x] = l_idx;
+    __syncthreads();
+
+    // Find minimum l_idx
+    for (uint i = 1; i < blockDim.x; i *= 2) {
+        if (threadIdx.x % (2 * i) == 0 && (threadIdx.x + i) < blockDim.x) {
+            local_l_idx[threadIdx.x] = min(local_l_idx[threadIdx.x], local_l_idx[threadIdx.x + i]);
+        }
+        __syncthreads();
+    }
+
+    if (threadIdx.x == 0) {
+        last_lines[blockIdx.x] = local_l_idx[0];
+    }
+
 };
 
 
-extern "C" void cut_polys(point* d_points, float* d_values, u_int32_t *d_new_point_offsets, poly_idx *d_poly_idxs, u_int32_t *d_new_poly_offsets,u_int32_t zero_poly_start, u_int32_t process_poly_count, u_int32_t bin_count, u_int32_t layer_width, u_int32_t blocksize, u_int8_t batchsize){
+extern "C" u_int32_t cut_polys(point* d_points, float* d_values, u_int32_t *d_new_point_offsets, poly_idx *d_poly_idxs, u_int32_t *d_new_poly_offsets,u_int32_t zero_poly_start, u_int32_t process_poly_count, u_int32_t bin_count, u_int32_t layer_width, u_int32_t blocksize, u_int8_t batchsize, u_int32_t last_line){
     
     D(printf("starting poly cutting\n");)    
     d_poly_idxs = d_poly_idxs + zero_poly_start;
-    
+
+    u_int32_t *d_last_line;
+    cudaMalloc(&d_last_line, (process_poly_count + blocksize - 1) / blocksize * sizeof(u_int32_t));        
     
     if (process_poly_count == 0){
         D(printf("nothing to process\n");)
-        return;
+        return 0;
     }
     D(printf("starting kernel execution with parameters (%u,%u,%u)\n", (process_poly_count + blocksize - 1) / blocksize, blocksize, 0);)
-    poly_cutting_kernel<<<(process_poly_count + blocksize - 1) / blocksize, blocksize, 0>>>(
-        d_points, d_values, d_new_point_offsets, d_poly_idxs, d_new_poly_offsets, layer_width, process_poly_count, batchsize);
+    poly_cutting_kernel<<<(process_poly_count + blocksize - 1) / blocksize, blocksize, blocksize* sizeof(u_int32_t)>>>(
+        d_points, d_values, d_new_point_offsets, d_poly_idxs, d_new_poly_offsets, layer_width, process_poly_count, batchsize, d_last_line, last_line);
+
+    u_int32_t *h_last_line = (u_int32_t *) malloc((process_poly_count + blocksize - 1) / blocksize * sizeof(u_int32_t));
+    cudaMemcpy(h_last_line, d_last_line, (process_poly_count + blocksize - 1) / blocksize * sizeof(u_int32_t), cudaMemcpyDeviceToHost);
+    
+    for(uint i = 1; i < (process_poly_count + blocksize - 1) / blocksize; i++){
+        h_last_line[0] = min(h_last_line[0], h_last_line[i]);
+    }
+    D(printf("last line: %u\n", h_last_line[0]);)
 
     // Check if kernel launch (and execution) caused any errors
     cudaError_t cudaStatus = cudaGetLastError();
@@ -425,4 +454,5 @@ extern "C" void cut_polys(point* d_points, float* d_values, u_int32_t *d_new_poi
         fprintf(stderr, "poly_cutting_kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));
     }
     D(printf("finished poly cutting\n");)
+    return h_last_line[0];
 }

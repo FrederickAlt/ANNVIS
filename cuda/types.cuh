@@ -180,7 +180,7 @@ struct line{
 struct poly_idx{
     private:
     uint len :5;
-    uint start : 27;        
+    uint start : 27;
     public:
     
     //we can assume 3 corners minimum
