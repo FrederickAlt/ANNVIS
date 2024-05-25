@@ -309,7 +309,7 @@ __device__ inline  void invalidate_initial_poly(poly_idx &poly_ref, point* point
 
 
 __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *points_offsets, poly_idx* poly_idxs, u_int32_t *new_poly_offsets, u_int32_t layer_width,
-                                    u_int32_t processed_poly_count, u_int8_t batchsize, u_int32_t *last_lines, u_int32_t last_line){
+                                    u_int32_t processed_poly_count, u_int8_t batchsize, u_int32_t *last_lines, int32_t last_line){
     
     u_int32_t glob_idx = threadIdx.x + blockIdx.x * blockDim.x;
     D(mainPrint("kernel start\n");)
@@ -406,7 +406,7 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
     invalidate_initial_poly(initial_poly, points);
         
     extern __shared__ u_int32_t local_l_idx[];
-    local_l_idx[threadIdx.x] = l_idx;
+    local_l_idx[threadIdx.x] = l_idx - 1;
     __syncthreads();
 
     // Find minimum l_idx
@@ -424,13 +424,13 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
 };
 
 
-extern "C" u_int32_t cut_polys(point* d_points, float* d_values, u_int32_t *d_new_point_offsets, poly_idx *d_poly_idxs, u_int32_t *d_new_poly_offsets,u_int32_t zero_poly_start, u_int32_t process_poly_count, u_int32_t bin_count, u_int32_t layer_width, u_int32_t blocksize, u_int8_t batchsize, u_int32_t last_line){
+extern "C" int32_t cut_polys(point* d_points, float* d_values, u_int32_t *d_new_point_offsets, poly_idx *d_poly_idxs, u_int32_t *d_new_poly_offsets,u_int32_t zero_poly_start, u_int32_t process_poly_count, u_int32_t bin_count, u_int32_t layer_width, u_int32_t blocksize, u_int8_t batchsize, int32_t last_line){
     
     D(printf("starting poly cutting\n");)    
     d_poly_idxs = d_poly_idxs + zero_poly_start;
 
     u_int32_t *d_last_line;
-    cudaMalloc(&d_last_line, (process_poly_count + blocksize - 1) / blocksize * sizeof(u_int32_t));        
+    cudaMalloc(&d_last_line, (process_poly_count + blocksize - 1) / blocksize * sizeof(int32_t));        
     
     if (process_poly_count == 0){
         D(printf("nothing to process\n");)

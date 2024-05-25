@@ -75,7 +75,7 @@ struct min_max_bits_array {
 
 // calculates the amount of inpoly_upper_bound_kernel = cp.ElementwiseKernel('int16 N', 'int16 R',     "R = (N**2 + N + 2)/2",     "poly_upper_bound_kernel" )tersections for each polygone to prepare new memory allocation and batch the cutting neurons
 
-__device__ inline u_int16_t vect_evaluates_to_zero(poly_idx poly_idx, float* values, u_int16_t layer_width, u_int32_t batchsize, u_int32_t last_line){
+__device__ inline u_int16_t vect_evaluates_to_zero(poly_idx poly_idx, float* values, u_int16_t layer_width, u_int32_t batchsize, int32_t last_line){
     extern __shared__ char shared_mem[];
     char &more_lines = shared_mem[0];
     u_int32_t *min_max_data = (u_int32_t*) shared_mem + 1 + threadIdx.x * SIMULT_NEURONS / 16;
@@ -91,13 +91,15 @@ __device__ inline u_int16_t vect_evaluates_to_zero(poly_idx poly_idx, float* val
             // for each line in the chunk keep track of weither we are higher or lower than -EPSILON and EPSILON
             for(u_int16_t l_idx = line_chunk_idx * SIMULT_NEURONS; l_idx < (line_chunk_idx+1) * SIMULT_NEURONS; l_idx+=16){
                 CUDA_PRINTF("l_idx: %u\n", l_idx);
-                min_max_bits_array<2> &min_max = (min_max_bits_array<2>&)min_max_data[l_idx%SIMULT_NEURONS/16]; // pack the bits to use 4byte registers properly
-                if(last_line<l_idx && l_idx < layer_width){                    
+                min_max_bits_array<2> &min_max = (min_max_bits_array<2>&)min_max_data[l_idx%SIMULT_NEURONS/16]; // pack the bits to use 4byte registers properly                
+                if(l_idx < layer_width && l_idx + 16 > last_line){                    
                     float local_vals[16];
                     memset(local_vals, 0, 16*sizeof(float)); //this allows us to ignore the case where we exceed layer_width
                     memcpy(local_vals, values + IDX(poly_idx.get_start() + i, l_idx, layer_width), min(16, layer_width - l_idx)*sizeof(float)); // copy over the values from global memory
+
+                    u_int8_t diff = max(0,last_line - l_idx);                     
                     
-                    for(u_int8_t pack_idx = 0; pack_idx < 16; pack_idx++){
+                    for(u_int8_t pack_idx = diff; pack_idx < 16; pack_idx++){                        
                         bool is_lower = local_vals[pack_idx] < -EPSILON;
                         bool is_higher = local_vals[pack_idx] > EPSILON;
                         min_max[pack_idx] |= is_lower | (is_higher << 1);
@@ -132,7 +134,7 @@ __device__ inline u_int16_t vect_evaluates_to_zero(poly_idx poly_idx, float* val
 }
 
 
-__global__ void calc_poly_intersection_count_kernel_vect(poly_idx* poly_idxs, float* values, u_int16_t* intersection_counts, u_int32_t layer_width, u_int32_t poly_count, u_int32_t batchsize, char* results, u_int32_t lastLine){
+__global__ void calc_poly_intersection_count_kernel_vect(poly_idx* poly_idxs, float* values, u_int16_t* intersection_counts, u_int32_t layer_width, u_int32_t poly_count, u_int32_t batchsize, char* results, int32_t lastLine){
 
     extern __shared__ char shared_mem[];
     int glob_idx = threadIdx.x + blockIdx.x * blockDim.x;
@@ -150,7 +152,7 @@ __global__ void calc_poly_intersection_count_kernel_vect(poly_idx* poly_idxs, fl
 }
 
 
-extern "C" bool calc_poly_intersection_count_vect(poly_idx* poly_idxs, float* values, u_int16_t* intersection_counts, u_int16_t layer_width, u_int32_t poly_count, u_int32_t block_size, u_int32_t batchsize, u_int32_t lastLine){
+extern "C" bool calc_poly_intersection_count_vect(poly_idx* poly_idxs, float* values, u_int16_t* intersection_counts, u_int16_t layer_width, u_int32_t poly_count, u_int32_t block_size, u_int32_t batchsize, int32_t lastLine){
     int grid_size = (poly_count + block_size - 1) / block_size; //hack for ceil without using ceil
     char* d_results;
     cudaMalloc((void**)&d_results, grid_size);
