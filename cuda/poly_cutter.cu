@@ -1,5 +1,6 @@
 #define EPSILON 1e-5
 #define DEBUG 0
+#define WARN 0
 #define SHARED_MEMORY 64 * 1024
 
 #include "types.cuh"

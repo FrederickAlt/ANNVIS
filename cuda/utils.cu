@@ -11,7 +11,11 @@
 #else
 #define D(x)
 #endif
+#if WARN
 #define CUDA_WARN(format, ...) printf("t_id=%d: \033[1;31m WARNING: " format "\033[0m", threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
+#else
+#define CUDA_WARN(format, ...)
+#endif
 #ifndef EPSILON
 #define EPSILON 1e-5
 #endif
