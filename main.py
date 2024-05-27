@@ -3,14 +3,13 @@ from matplotlib import pyplot as plt
 import torch
 import ctypes
 import numpy as np
-import sys
 import time
 from copy import deepcopy
 import matplotlib
 
 
-BATCH_SIZE = 20
-DEBUG = False
+BATCH_SIZE = 4
+DEBUG = True
 COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 128
 CUTTING_LINES_BINS = 12
@@ -208,10 +207,10 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
                 
 
             # TODO maybe find intersections should stop after batchsize is reached
-            if DEBUG:
-                total_intersections = torch.sum(intersection_counts)
-                dbg_print(f"total intersections: {total_intersections}")
-
+            total_intersections = torch.sum(intersection_counts)                            
+            dbg_print(f"total intersections: {total_intersections}")
+            if total_intersections == 0:
+                break                
 
             dbg_print("balancing blocks")
             bin_edge_offsets = _balance_blocks(poly_idxs, intersection_counts) # reorganize blocks such that threads with similar workloads are grouped together
@@ -230,6 +229,7 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
                             layer_width,
                             last_line)     
             
+            dbg_print(f"last_line={last_line}")
             
             if(len(poly_idxs) == last_len):
                 more_lines = False
@@ -265,7 +265,7 @@ def plot_polys(points, poly_idxs,ax):
     ax.add_collection(lc)
     ax.autoscale()
     ax.margins(0.1)
-    plt.show()
+    
 
 
 
@@ -424,46 +424,62 @@ if __name__ == "__main__":
     del state['directions']
 
     net.load_state_dict(state)
-    net
-    points, poly_idxs = generate_polys(net, -10,10,-10,10)
+    net.float()
+    points, poly_idxs = generate_polys(net, -3,3,-3,3)
 
     print(len(poly_idxs))
 
-    # with torch.no_grad():    
-    #     x = np.linspace(-10, 10, 1000)
-    #     y = np.linspace(-10, 10, 1000)
-    #     X, Y = np.meshgrid(x, y)
-    #     Z = np.zeros_like(X)
+    with torch.no_grad():    
+        x = np.linspace(-3, 3, 500)
+        y = np.linspace(-3, 3, 500)
+        X, Y = np.meshgrid(x, y)
+        Z = np.zeros_like(X)
 
-    #     input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
+        input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
 
-    #     # Process the input in batches through the network slices
-    #     results_2 = net[:2](input_tensor).cpu().numpy() > 0
-    #     results_4 = net[:4](input_tensor).cpu().numpy() > 0
+        # Process the input in batches through the network slices
+        results_2 = net[:2](input_tensor).cpu().numpy() > 0
+        results_4 = net[:4](input_tensor).cpu().numpy() > 0
 
-    #     # Sum the true values in each row for both results (axis=1 sums across columns)
-    #     sums_2 = results_2.sum(axis=1)
-    #     sums_4 = results_4.sum(axis=1)
+        # Sum the true values in each row for both results (axis=1 sums across columns)
+        sums_2 = results_2.reshape(results_2.shape[0], -1).sum(axis=1)
+        sums_4 = results_4.reshape(results_4.shape[0], -1).sum(axis=1)
 
-    #     # Combine the sums and reshape back to the original shape (1000, 1000)
-    #     Z = (sums_2 + sums_4).reshape(1000, 1000)
+        # Combine the sums and reshape back to the original shape (1000, 1000)
+        Z = (sums_2 + sums_4).reshape(500, 500)
         
-    #     plt.contourf(X, Y, Z, levels=100, cmap='jet')
-    #     plt.colorbar()
+        plt.contourf(X, Y, Z, levels=100, cmap='jet')
+        plt.colorbar()
 
     ax = plt.gca()
     plot_polys(points, poly_idxs,ax=ax)
 
     plt.figure()
-    with torch.no_grad():
-        x = np.linspace(-10, 10, 1000)
-        y = np.linspace(-10, 10, 1000)
-        X, Y = np.meshgrid(x, y)
-        XY = np.stack((X,Y), axis=2).reshape(-1,2)
-        XY = torch.tensor(XY, dtype=torch.float32).to(device)
-        Z = net(XY).sum(dim=1).cpu().detach().numpy()
-        Z = Z.reshape(1000,1000)
-        plt.contourf(X, Y, Z, levels=100, cmap='jet')
-        plt.colorbar()
+    points, poly_idxs = generate_polys(net, -10,10,-10,10)
 
+    print(len(poly_idxs))
+
+    with torch.no_grad():    
+        x = np.linspace(-10, 10, 500)
+        y = np.linspace(-10, 10, 500)
+        X, Y = np.meshgrid(x, y)
+        Z = np.zeros_like(X)
+
+        input_tensor = torch.tensor(np.stack((X.ravel(), Y.ravel()), axis=1), dtype=torch.float32).to(device)
+
+        # Process the input in batches through the network slices
+        results_2 = net[:2](input_tensor).cpu().numpy() > 0
+        results_4 = net[:4](input_tensor).cpu().numpy() > 0
+
+        # Sum the true values in each row for both results (axis=1 sums across columns)
+        sums_2 = results_2.reshape(results_2.shape[0], -1).sum(axis=1)
+        sums_4 = results_4.reshape(results_4.shape[0], -1).sum(axis=1)
+
+        # Combine the sums and reshape back to the original shape (1000, 1000)
+        Z = (sums_2 + sums_4).reshape(500, 500)
+        
+        plt.contourf(X, Y, Z, levels=100, cmap='jet')
+
+    ax = plt.gca()
+    plot_polys(points, poly_idxs,ax=ax)
     plt.show()    

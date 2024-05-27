@@ -11,7 +11,7 @@
 #else
 #define D(x)
 #endif
-
+#define CUDA_WARN(format, ...) printf("t_id=%d: \033[1;31m WARNING: " format "\033[0m", threadIdx.x + blockIdx.x * blockDim.x, ##__VA_ARGS__)
 #ifndef EPSILON
 #define EPSILON 1e-5
 #endif
@@ -20,6 +20,8 @@
 
 __device__ void print_poly(poly_idx &poly_ref, point* points);
 __device__ void print_poly_values(poly_idx &poly_ref, float* values, u_int32_t l_idx, u_int32_t layer_width);
+__device__ void print_polyW(poly_idx &poly_ref, point* points);
+__device__ void print_polyW_values(poly_idx &poly_ref, float* values, u_int32_t l_idx, u_int32_t layer_width);
 
 // check if a neuron evaluates to zero on a given polygone
 __device__ inline bool evaluates_to_zero(poly_idx poly_idx, float* values, u_int16_t layer_width, u_int16_t l_idx){
@@ -47,9 +49,9 @@ __device__ inline line line_from_values(poly_idx poly_ref, float* values, point*
     u_int16_t len = poly_ref.get_len();
     // heuristic to get points spaced far apart
     u_int8_t stepsize = len / 3;
-    u_int16_t x_idx = poly_ref.get_start();
-    u_int16_t y_idx = poly_ref.get_start() + stepsize;
-    u_int16_t z_idx = poly_ref.get_start() + 2*stepsize;    
+    u_int32_t x_idx = poly_ref.get_start();
+    u_int32_t y_idx = poly_ref.get_start() + stepsize;
+    u_int32_t z_idx = poly_ref.get_start() + 2*stepsize;
 
     // get the points to interpolate between for the linear map TODO load the points in shared memory and then load all values for this points
     point x = points[x_idx];
@@ -77,24 +79,14 @@ __device__ inline line line_from_values(poly_idx poly_ref, float* values, point*
     float norm = abs(v1) + abs(v2);
     //D(CUDA_PRINTF("v1: %f, v2: %f, norm: %f\n", v1, v2, norm);)
 
-    if(norm <= EPSILON){
+    if(norm == 0){
+        CUDA_WARN("norm is zero. a_val=%f, b_val=%f, x_val=%f, y_val=%f, z_val=%f,stepsize=%u, x_idx=%u, y_idx=%u, z_idx=%u\n", a_val, b_val, x_val, y_val, z_val, stepsize, x_idx, y_idx, z_idx);
+        print_polyW(poly_ref, points);
+        print_polyW_values(poly_ref, values, l_idx, layer_width);
         l.invalidate();
         return l;
     }
 
-#if DEBUG
-    if(norm <= EPSILON){
-        D(CUDA_PRINTF("\033[31mWARNING: Norm = %f\033[0m\n", norm);)
-        CUDA_PRINTF("norm: %f\n", norm);
-        for(int i = 0; i < len; i++){
-            CUDA_PRINTF("value[%u]: %f\n", i, values[(poly_ref.get_start() + i) * layer_width + l_idx]);
-        }        
-    }
-    if (norm <= EPSILON){
-        print_poly_values(poly_ref, values, l_idx, layer_width);
-    }
-    assert(norm > 0); //if this happens, the polygone is constant and should have been elliminated before
-#endif
 float d = a.y *b.x - a.x*b.y;
     float mu = v1 * z.x + v2 * z.y - d * z_val;
     //D(CUDA_PRINTF("mu: %f\n", mu);)
@@ -146,6 +138,22 @@ __device__ inline edge edge_from_points(point src, point dest){
     l.v = dest - src;
     l.b = src;
     return l;
+}
+
+__device__ void print_polyW(poly_idx &poly_ref, point* points){
+    CUDA_WARN("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
+    for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
+        CUDA_WARN("point %u: (%f, %f)\n", i, points[poly_ref.get_start() + i].x, points[poly_ref.get_start() + i].y);
+    }
+    CUDA_WARN("\n");
+}
+
+__device__ void print_polyW_values(poly_idx &poly_ref, float* values, u_int32_t l_idx, u_int32_t layer_width){
+    CUDA_WARN("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
+    for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
+        CUDA_WARN("point %u: %f\n", i, values[(poly_ref.get_start() + i) * layer_width + l_idx]);
+    }
+    CUDA_WARN("\n");
 }
 
 

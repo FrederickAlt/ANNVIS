@@ -32,11 +32,13 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, point* points, poly_id
     }    
 
     // calculate the length of the new polygons    
-    D(if (before_a == before_b)){
-        D(CUDA_PRINTF("\033[31mWARNING: before_a == before_b, a=(%f,%f), b=(%f,%f)\033[0m\n", a.x,a.y, b.x,b.y);)
-        D(CUDA_PRINTF("Their distance is %f >= %f\n", (a-b).norm(), EPSILON);)
+    #if DEBUG
+    if (before_a == before_b){
+        CUDA_WARN("before_a == before_b, a=(%f,%f), b=(%f,%f)\n", a.x,a.y, b.x,b.y);
+        CUDA_WARN("Their distance is %f >= %f\n", (a-b).norm(), EPSILON);
         D(assert(before_a != before_b);)
     }    
+    #endif
     u_int8_t len_a;
     if((before_b - before_a) >= 0){
         D(CUDA_PRINTF("len_a = %d\n", (before_b - before_a) + 2);)
@@ -51,7 +53,8 @@ __device__ inline void make_new_poly(poly_idx* poly_idxs, point* points, poly_id
     len_a -= b_is_corner; // if b is a corner we don't need to add it
     len_b -= a_is_corner;
     if(len_a <=2 || len_b <= 2){
-        D(CUDA_PRINTF("\033[31mWARNING: len_a=%u, len_b=%u\033[0m\n", len_a, len_b);)
+        CUDA_WARN("len_a=%u, len_b=%u\n", len_a, len_b);
+        CUDA_WARN("a=(%f,%f), b=(%f,%f), before_a %u, before_b %u, is corner: %d, %d, last_point_offset=%u, last_poly_offset=%u\n", a.x,a.y, b.x,b.y, before_a,before_b, a_is_corner, b_is_corner, last_point_offset, last_poly_offset);
         return;
     }
 
@@ -312,8 +315,11 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
                                     u_int32_t processed_poly_count, u_int8_t batchsize, u_int32_t *last_lines, int32_t last_line){
     
     u_int32_t glob_idx = threadIdx.x + blockIdx.x * blockDim.x;
-    D(mainPrint("kernel start\n");)
-    if(glob_idx >= processed_poly_count) return;    
+    extern __shared__ u_int32_t local_l_idx[];    
+    if(glob_idx >= processed_poly_count){
+        local_l_idx[threadIdx.x] = layer_width-1;
+        return;
+    }    
 
     D(CUDA_PRINTF("starting cutting poly %u with points_offsets=(%u,%u), new_poly_offsets=(%u,%u),\n", glob_idx, points_offsets[glob_idx], points_offsets[glob_idx+1], new_poly_offsets[glob_idx], new_poly_offsets[glob_idx+1]);)
     
@@ -332,7 +338,7 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
     u_int32_t cur_poly_offset = first_poly_offset; // start over    
     bool poly_found = false;        
     if(!find_next_line(points, values, poly_idxs, initial_poly, layer_width, intersection, l_idx, cut_count)){
-        D(CUDA_PRINTF("\033[31mWARNING: no lines to cut for poly %u at address %p\033[0m\n", glob_idx, &initial_poly);)
+        CUDA_WARN("no lines to cut for poly %u at address %p\n", glob_idx, &initial_poly);
         goto pre_exit;
     }
         
@@ -405,7 +411,7 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
 #endif
     invalidate_initial_poly(initial_poly, points);
         
-    extern __shared__ u_int32_t local_l_idx[];
+    
     local_l_idx[threadIdx.x] = l_idx - 1;
     __syncthreads();
 
@@ -446,7 +452,6 @@ extern "C" int32_t cut_polys(point* d_points, float* d_values, u_int32_t *d_new_
     for(uint i = 1; i < (process_poly_count + blocksize - 1) / blocksize; i++){
         h_last_line[0] = min(h_last_line[0], h_last_line[i]);
     }
-    D(printf("last line: %u\n", h_last_line[0]);)
 
     // Check if kernel launch (and execution) caused any errors
     cudaError_t cudaStatus = cudaGetLastError();
