@@ -161,6 +161,10 @@ extern "C" bool calc_poly_intersection_count_vect(poly_idx* poly_idxs, float* va
     char results[grid_size];    
     cudaMemcpy(results, d_results, grid_size, cudaMemcpyDeviceToHost);
     cudaFree(d_results);
+    cudaError_t cudaStatus = cudaGetLastError();
+    if (cudaStatus != cudaSuccess) {
+        fprintf(stderr, "poly_cutting_kernel launch failed: %s\n", cudaGetErrorString(cudaStatus));
+    }
     for(int i = 0; i < grid_size; i++){
         if (results[i] != 0){
             //printf("returning true because results[%d]: %hhu\n", i, results[i]);
