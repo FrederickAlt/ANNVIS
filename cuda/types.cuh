@@ -19,7 +19,6 @@
 
 struct point;
 
-
 // used for computing. Registers are 32bit anyway
 struct point{    
     float x;

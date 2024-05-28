@@ -1,14 +1,16 @@
 #define EPSILON 1e-5
 #define DEBUG 0
-#define WARN 0
+#define WARN 1
 #define SHARED_MEMORY 64 * 1024
 
 #include "types.cuh"
 #include "utils.cu"
 #include <stdio.h>
-#if DEBUG
+#if DEBUG or WARN
 #include <cassert>
 #endif
+
+#define REST_SUBSTRACT(a, b, c) ((a + (c-b))%c)
 
 
 __device__ inline void make_new_poly(poly_idx* poly_idxs, point* points, poly_idx &old_poly_ref, point a, point b, u_int8_t before_a, u_int8_t before_b ,u_int32_t &last_poly_offset, u_int32_t &last_point_offset ,u_int32_t &first_point_offset,bool a_is_corner, bool b_is_corner){
@@ -175,12 +177,16 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, point* po
                     continue;
             
             if((intersect_pts[intersect_count] - dest).norm() < EPSILON){
-                D(CUDA_PRINTF("dest-Corner intersected\n");)
+                D(CUDA_PRINTF("dest-Corner intersected\n");)      
+                // parallel case
                 is_corner[intersect_count] = true;
                 intersect_idx[intersect_count++] = (i+ (poly_ref.get_len()+1))%poly_ref.get_len();
+                // if we intersected the destination, then any intersection with following line or its dest node will induce a parallel line, thus skip
+                i++;
             }
             else if((intersect_pts[intersect_count] - src).norm() < EPSILON){                
                 D(CUDA_PRINTF("src-Corner intersected\n");)
+                // parallel case
                 is_corner[intersect_count] = true;   
                 intersect_idx[intersect_count++] = i;
             }
@@ -194,6 +200,14 @@ __device__ inline void cut_poly(poly_idx &poly_ref, line cutting_line, point* po
                 if((intersect_pts[0] - intersect_pts[1]).norm() < EPSILON or (intersect_idx[0] == intersect_idx[1])){
                     intersect_count--;
                     continue;
+                }
+                if(is_corner[0] and REST_SUBSTRACT(intersect_idx[0], intersect_idx[1], poly_ref.get_len()) == 1){
+                    intersect_count--;
+                    continue;           
+                }
+                if(is_corner[1] and REST_SUBSTRACT(intersect_idx[1], intersect_idx[0], poly_ref.get_len()) == 1){
+                    intersect_count--;
+                    continue;           
                 }
                 make_new_poly(poly_idxs, points, poly_ref, intersect_pts[0], intersect_pts[1], intersect_idx[0], intersect_idx[1], last_poly_offset, last_point_offset, first_point_offset, is_corner[0], is_corner[1]);
                 return;
@@ -236,12 +250,27 @@ __device__ inline void densify_points(poly_idx * poly_idxs, point* points, u_int
             //update poly_idx's
             for(u_int32_t j = first_poly_offset; j <= last_poly_offset; j++){
                 poly_idx &poly = poly_idxs[j];
-                if(poly.get_start() > invalid_block_end){
+                if(poly.is_valid() and poly.get_start() > invalid_block_end){
                     poly.set_start(poly.get_start() - moved_distance);
                 }
             }
+            #if WARN
+            for(u_int32_t k = first_poly_offset; k <= last_poly_offset; k++){
+                if(poly_idxs[k].is_valid()){
+                    assert(is_poly_healthy(poly_idxs[k], points));
+                }
+            }    
+            #endif
         }
     }
+    #if WARN
+    //check that all polygons are healthy
+    for(u_int32_t i = first_poly_offset; i <= last_poly_offset; i++){
+        if(poly_idxs[i].is_valid()){
+            assert(is_poly_healthy(poly_idxs[i], points));
+        }
+    }    
+    #endif
 }
 
 
@@ -386,6 +415,7 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
 #endif
         D(CUDA_PRINTF("------------------------------------------- ------------ -------------------------------------------\n");)
         if(__any_sync(__activemask(), points_offsets[glob_idx+1] <= last_point_offset + poly_idxs[cur_poly_offset].get_len() + 4)){ //check if any thread in the warp could be running out of memory. This should rarely happen
+            asm("trap;"); // currently buggy. Crash the program
             D(CUDA_PRINTF("recovering from out of memory, last_point_offset has to be smaller than %u, but is %u\n", points_offsets[glob_idx+1]- poly_idxs[cur_poly_offset].get_len() - 4, last_point_offset);)
             densify_points(poly_idxs, points, first_point_offset, last_point_offset, first_poly_offset, last_poly_offset);
 #if DEBUG

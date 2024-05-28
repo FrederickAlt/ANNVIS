@@ -161,7 +161,7 @@ __device__ void print_polyW_values(poly_idx &poly_ref, float* values, u_int32_t 
 }
 
 
-#if DEBUG
+#if DEBUG 
 __device__ void print_poly(poly_idx &poly_ref, point* points){
     CUDA_PRINTF("start= %u, len= %u, points:\n", poly_ref.get_start(), poly_ref.get_len());
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
@@ -177,6 +177,8 @@ __device__ void print_poly_values(poly_idx &poly_ref, float* values, u_int32_t l
     }
     CUDA_PRINTF("\n");
 }
+#endif
+#if DEBUG or WARN
 
 __device__ bool is_poly_healthy(poly_idx poly_ref, point* points){
     point previous = points[poly_ref.get_start() + poly_ref.get_len() - 1];    
@@ -184,13 +186,13 @@ __device__ bool is_poly_healthy(poly_idx poly_ref, point* points){
     for (u_int16_t i = 0; i < poly_ref.get_len(); i++){
         point p = points[poly_ref.get_start() + i];
         if(!p.is_valid()){
-            CUDA_PRINTF("point %u is invalid\n", i);
-            CUDA_PRINTF("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
+            CUDA_WARN("point %u is invalid\n", i);
+            CUDA_WARN("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
             return false;
         }
         if(previous == p){
-            CUDA_PRINTF("point %u is equal to previous\n", i);
-            CUDA_PRINTF("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
+            CUDA_WARN("point %u is equal to previous\n", i);
+            CUDA_WARN("polygone failed: start= %u, len= %u\n", poly_ref.get_start(), poly_ref.get_len());
             return false;
         }
         previous = p;
@@ -217,23 +219,15 @@ __device__ bool unreferenced_points_check(point* points, poly_idx* poly_idxs, u_
     }
     if(correct_points != point_end - point_start)
     {
-        CUDA_PRINTF("first incorrect point at:\n");
+        CUDA_WARN("first incorrect point at:\n");
         for(u_int32_t i = point_start; i < point_end; i++){
-            CUDA_PRINTF("Point %u has values: (%f, %f)\n", i, points[i].x, points[i].y);
+            CUDA_WARN("Point %u has values: (%f, %f)\n", i, points[i].x, points[i].y);
             if(mask[i-point_start] == 0){
-                CUDA_PRINTF("point %u is unreferenced\n", i);                
+                CUDA_WARN("point %u is unreferenced\n", i);                
                 break;
             }
         }
     }
     return correct_points == point_end - point_start; // all points should either be used or be invalid
-}
-
-__device__ void print_valid_point_idxs(point* points, u_int32_t start, u_int32_t end){
-    for(u_int32_t i = start; i < end; i++){
-        if(points[i].is_valid()){
-            CUDA_PRINTF("point %u is valid\n", i);            
-        }
-    }
 }
 #endif
