@@ -11,7 +11,7 @@ DEBUG = False
 COUNTER_BLOCKSIZE = 256
 CUTTER_BLOCKSIZE = 128
 CUTTING_LINES_BINS = 12
-POINTS_SPARE_MEMORY = 1
+POINTS_SPARE_MEMORY = 2
 
 lib_name = 'intersect_count.so'
 lib_path = os.path.join(os.path.dirname(__file__), lib_name)
