@@ -99,11 +99,10 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     zero_poly_start = bin_edge_offsets[0].item()
     process_poly_count = (bin_edge_offsets[bin_count] - zero_poly_start).item()
     dbg_print("begin cutting polygons")
-    t = time.time()
+
     last_line = c_cutting_kernel(d_new_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, 
                      zero_poly_start,process_poly_count, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE, last_line)
 
-    dbg_print("cutting took: ", time.time()-t)
     dbg_print("removing empty poly's")    
     poly_idxs = new_poly_idxs[new_poly_idxs!=-1].contiguous() # remove the empty poly's
     
