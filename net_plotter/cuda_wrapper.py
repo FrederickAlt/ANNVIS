@@ -178,9 +178,7 @@ def _balance_blocks(poly_idxs, intersection_counts):
 
 @torch.no_grad()
 def generate_polys(net, x_min, x_max, y_min, y_max):
-    torch.set_default_device(device)
-    
-    dbg_print(f"using {device}.")
+    torch.set_default_device('cuda')
 
     # gpu array's
     points = torch.tensor(((x_min,y_min), (x_min,y_max), (x_max,y_max), (x_max,y_min)), dtype=torch.float32)
