@@ -73,7 +73,8 @@ def plotNetwork(net, points, poly_idxs, classes, x_min=-10, x_max=10, y_min=-10,
             B[y_idx-15:y_idx+15,x_idx-15:x_idx+15] = 0
             
 
-    plt.imshow(torch.stack([R, G, B], dim=-1).cpu().swapaxes(0,1).numpy(), extent=(x_min, x_max, y_min, y_max), aspect='auto', origin='lower')
+
+    plt.imshow(torch.stack([R, G, B], dim=-1).cpu().flip(0).numpy(), extent=(x_min, x_max, y_min, y_max), aspect='auto')
     ax = plt.gca()
     plotPolys(points, poly_idxs, ax=ax, x_min=x_min, x_max=x_max, y_min=y_min, y_max=y_max)
 
@@ -100,16 +101,14 @@ train_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=True)
 test_loader = DataLoader(dataset=test_dataset, batch_size=batch_size, shuffle=False)
 
 model = nn.Sequential(
-    nn.Conv2d(1, 8, kernel_size=3, stride=1, padding=1),  # 1 input channel, 32 output channels, 3x3 kernel
+    nn.Conv2d(1, 4, kernel_size=3, stride=2, padding=1),  # 1 input channel, 4 output channels, 3x3 kernel, stride 2
     nn.ReLU(),
-    nn.Conv2d(8, 16, kernel_size=3, stride=1, padding=1),  # 32 input channels, 64 output channels, 3x3 kernel
+    nn.Conv2d(4, 8, kernel_size=3, stride=2, padding=1),  # 4 input channels, 8 output channels, 3x3 kernel, stride 2
     nn.ReLU(),
-    nn.Conv2d(16, 32, kernel_size=3, stride=1, padding=1), # 64 input channels, 128 output channels, 3x3 kernel
+    nn.Conv2d(8, 16, kernel_size=3, stride=2, padding=1), # 8 input channels, 16 output channels, 3x3 kernel, stride 2
     nn.ReLU(),
     nn.Flatten(),
-    nn.Linear(32 * 28 * 28, 32),  # Fully connected layer
-    nn.ReLU(),
-    nn.Linear(32, 10)  # Output layer for 10 classes
+    nn.Linear(16 * 4 * 4, 10),  # Fully connected layer, the output feature map size is 4x4
 )
 
 
@@ -148,8 +147,8 @@ def get_stats(model,epoch):
             sample = train_dataset[i][0].to(device)
             train_samples.append(sample)
             train_classes.append(train_dataset[i][1])
-        print(f"Sampled {len(set(train_classes))} classes")        
-        train_samples = torch.cat(train_samples, dim=0)
+        print(f"Sampled {len(set(train_classes))} classes")
+        train_samples = torch.stack(train_samples, dim=0)
         train_class_N = len(set(train_classes))
                 
         train_linear_space = linear_space_from_samples(train_samples)
@@ -183,6 +182,9 @@ def get_stats(model,epoch):
         
 
         plotNetwork(projected_net_train,train_points,train_poly_idx, train_classes, x_min, x_max, y_min, y_max,samples=train_projected)        
+        plt.scatter(train_projected[0,0],train_projected[0,1],c='r')
+        plt.scatter(train_projected[1,0],train_projected[1,1],c='g')
+        plt.scatter(train_projected[2,0],train_projected[2,1],c='b')
         plt.savefig(f'results_conv/vis_{epoch}_{train_class_N}.png')
         plt.close()
 
@@ -251,7 +253,7 @@ for epoch in range(num_epochs):
         total = 0
         for data, targets in test_loader:
             # Move data to device and flatten
-            data = data.view(data.size(0), -1).to(device)  # Flatten the data
+            data = data.to(device)  # Flatten the data
             targets = targets.to(device)
             scores = model(data)
             _, predictions = scores.max(1)

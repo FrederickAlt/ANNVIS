@@ -73,7 +73,8 @@ def plotNetwork(net, points, poly_idxs, classes, x_min=-10, x_max=10, y_min=-10,
             B[y_idx-15:y_idx+15,x_idx-15:x_idx+15] = 0
             
 
-    plt.imshow(torch.stack([R, G, B], dim=-1).cpu().swapaxes(0,1).numpy(), extent=(x_min, x_max, y_min, y_max), aspect='auto', origin='lower')
+
+    plt.imshow(torch.stack([R, G, B], dim=-1).cpu().flip(0).numpy(), extent=(x_min, x_max, y_min, y_max), aspect='auto')
     ax = plt.gca()
     plotPolys(points, poly_idxs, ax=ax, x_min=x_min, x_max=x_max, y_min=y_min, y_max=y_max)
 
@@ -171,7 +172,10 @@ def get_stats(model,epoch):
         # plt.close()
         
 
-        plotNetwork(projected_net_train,train_points,train_poly_idx, train_classes, x_min, x_max, y_min, y_max,samples=train_projected)        
+        plotNetwork(projected_net_train,train_points,train_poly_idx, train_classes, x_min, x_max, y_min, y_max,samples=train_projected)    
+        plt.scatter(train_projected[0,0],train_projected[0,1],c='r')
+        plt.scatter(train_projected[1,0],train_projected[1,1],c='g')
+        plt.scatter(train_projected[2,0],train_projected[2,1],c='b')    
         plt.savefig(f'results_fc/vis_{epoch}_{train_class_N}.png')
         plt.close()
 
