@@ -90,7 +90,7 @@ input_size = 28 * 28  # images are 28x28 pixels
 hidden_size = 200
 hidden_depth = 3
 num_classes = 10
-num_epochs = 2000
+num_epochs = 40
 batch_size = 128
 learning_rate = 0.001
 
@@ -101,8 +101,6 @@ test_dataset = MNIST(root='data', train=False, transform=transforms.ToTensor())
 # Optional: Create DataLoader for training (with shuffling)
 train_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=True)
 test_loader = DataLoader(dataset=test_dataset, batch_size=batch_size, shuffle=False)
-
-
 
 layers = [nn.Linear(input_size, hidden_size), nn.ReLU()]
 for i in range(hidden_depth - 1):
@@ -163,7 +161,7 @@ def get_stats(model,epoch):
         train_points,train_poly_idx = generate_polys_cuda(projected_net_train, x_min=x_min, x_max=x_max, y_min=y_min, y_max=y_max)
         train_volumes = get_volumes(train_points, train_poly_idx)
         #points, poly_idxs, samples, kernel_scale
-        train_density = density_around_samples(train_points, train_poly_idx, train_projected.numpy(), 1e-2)
+        train_density = density_around_samples(train_points, train_poly_idx, train_projected.numpy(), 1e-1)
         # num_polys.append(len(train_volumes))
         # densities.append(train_density)
         # print(f"Epoch {epoch} - Train - Number of polys: {len(train_volumes)}, Density: {train_density}")
@@ -230,7 +228,7 @@ for epoch in range(num_epochs):
         if (batch_idx + 1) % 100 == 0:
             print(f'Epoch [{epoch+1}/{num_epochs}], Step [{batch_idx+1}/{len(train_loader)}], Loss: {loss.item():.4f}', end='\r')
     print()
-    if epoch % 10 == 0:
+    if epoch % 1 == 0:
         print("generating plot",end='\r')
         get_stats(model,epoch)    
         print("plot generated")
