@@ -414,8 +414,8 @@ __global__ void poly_cutting_kernel(point* points, float* values, u_int32_t *poi
         }
 #endif
         D(CUDA_PRINTF("------------------------------------------- ------------ -------------------------------------------\n");)
-        if(__any_sync(__activemask(), points_offsets[glob_idx+1] <= last_point_offset + poly_idxs[cur_poly_offset].get_len() + 4)){ //check if any thread in the warp could be running out of memory. This should rarely happen
-            asm("trap;"); // currently buggy. Crash the program
+        if(__any_sync(__activemask(), points_offsets[glob_idx+1] <= last_point_offset + poly_idxs[cur_poly_offset].get_len() + 4)){ //check if any thread in the warp could be running out of memory. This should rarely happen but if it does we need the remove points that are not refernced to make space
+            asm("trap;"); // currently densify_points is buggy. Crash the program. If this happens the kernel has to be re-run with a larger point buffer.
             D(CUDA_PRINTF("recovering from out of memory, last_point_offset has to be smaller than %u, but is %u\n", points_offsets[glob_idx+1]- poly_idxs[cur_poly_offset].get_len() - 4, last_point_offset);)
             densify_points(poly_idxs, points, first_point_offset, last_point_offset, first_poly_offset, last_poly_offset);
 #if DEBUG
