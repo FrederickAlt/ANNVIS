@@ -1,4 +1,4 @@
-from PIL import Image, ImageSequence
+from PIL import Image
 import os
 
 def create_gif(base_name, image_dir='./', gif_duration_seconds=30, extension='.png'):

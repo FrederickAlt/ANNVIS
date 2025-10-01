@@ -1,5 +1,4 @@
 import torch
-from copy import deepcopy
 
 # define a wrapper layer, that performs the embedding of the linear space followed by the original layer
 class Embedding_Space_Layer(torch.nn.Module):
