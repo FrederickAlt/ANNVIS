@@ -1,3 +1,8 @@
+/**
+ * This implements the actualy polygon cutting algorithm in CUDA. 
+ */
+
+
 #define EPSILON 1e-5
 #define DEBUG 0
 #define WARN 0

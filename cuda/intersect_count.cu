@@ -1,3 +1,9 @@
+/**
+ * This is used to count the amount of cuts that a single line will do to the present polygones. We use this
+ * to estimate the amount of memory that will be needed to store the cut polygones for the actual cutting kernel.
+ */
+
+
 #define DEBUG 0
 #define SIMULT_NEURONS 512 // must be a dividable by 16 
 

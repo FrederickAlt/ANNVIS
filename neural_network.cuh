@@ -1,3 +1,8 @@
+/**
+It would be desirable to implement the neural network completely in CUDA C++ and avoid communication with the CPU and thus python
+that copies data between CPU and GPU. This is a test implementation to see how this could be done. Not used as of now.
+*/
+
 class neural_network
 {
 private:
