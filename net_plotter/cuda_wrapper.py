@@ -6,12 +6,12 @@ import os
 from numba import jit
 
 # Hyperparameters
-BATCH_SIZE = 20
-DEBUG = False
-COUNTER_BLOCKSIZE = 256
-CUTTER_BLOCKSIZE = 128
-CUTTING_LINES_BINS = 12
-POINTS_SPARE_MEMORY = 2
+BATCH_SIZE = 20 # Amount of polygones that each worker/thread processes at most before ending an iteration and rebalancing load.
+DEBUG = False # Enable/disable debug prints
+COUNTER_BLOCKSIZE = 256 # Blocksize for the intersection counting kernel. Optimal choices depend on the GPU architecture.
+CUTTER_BLOCKSIZE = 128 # Blocksize for the cutting kernel. Optimal choices depend on the GPU architecture.
+CUTTING_LINES_BINS = 12 # Number of cuts that a single cuda worker/thread performs per iteration. Lower values increase parallelism, higher values reduce overhead.
+POINTS_SPARE_MEMORY = 2 # Multiples of worst case per iteration memory usage for points thats allocated for spare. Results in less copying
 
 lib_name = 'intersect_count.so'
 lib_path = os.path.join(os.path.dirname(__file__), lib_name)
@@ -101,7 +101,7 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     dbg_print("begin cutting polygons")
 
     last_line = c_cutting_kernel(d_new_points, d_values, d_new_point_offsets, d_new_poly_idxs, d_new_poly_offsets, 
-                     zero_poly_start,process_poly_count, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE, last_line)
+                     zero_poly_start, process_poly_count, bin_count, layer_width, CUTTER_BLOCKSIZE, BATCH_SIZE, last_line)
 
     dbg_print("removing empty poly's")    
     poly_idxs = new_poly_idxs[new_poly_idxs!=-1].contiguous() # remove the empty poly's
@@ -148,13 +148,11 @@ def _balance_blocks(poly_idxs, intersection_counts):
     # indices of the bins
     edges_idx= torch.empty(CUTTING_LINES_BINS + 1, dtype=torch.int32, device='cpu')
     
-
     #make one 0-bin
     mask = intersection_counts == 0
     total = torch.sum(mask)
     result[:total] = poly_idxs[mask]
     edges_idx[0] = total
-
 
     #make the other bins
     for i in range(CUTTING_LINES_BINS):
