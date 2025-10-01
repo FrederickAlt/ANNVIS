@@ -38,6 +38,10 @@ c_cutting_kernel = cutting_dll.cut_polys
 # new_poly_offsets is always 0 in the first (0 offset for the first), then one upper bound for each poly
 #
 def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offsets, layer_width, last_line):
+    """
+    Prepares and calls the cutting kernel. Returns the new points and poly_idxs after cutting, as well as the last line that was completely processed.
+    """
+
 
     zero_offset = bin_edge_offsets[0] #the index of the first cut polygon
 
@@ -119,12 +123,9 @@ def cutting_kernel(points, values, poly_idxs, intersection_counts, bin_edge_offs
     return points, poly_idxs,last_line 
 
     
-
-
 def dbg_print(*args, **kwargs):
     if DEBUG:
         print(*args, **kwargs)
-
 
 # helper to deal with bitfields
 def _set_polygone(start,len):
@@ -136,8 +137,11 @@ def _get_start(poly):
 def _get_len(poly):
     return (poly & 0b11111) + 3
 
-# bins poly_idx such that the intersection counts are balanced. Returns the bin_edge_idx's. Expects result to be at least the size of poly_idxs
 def _balance_blocks(poly_idxs, intersection_counts):
+    """
+    put poly_idx's in bins such that the intersections are balanced over the workers/threads. 
+    Returns the bin_edge_idx's. Expects result to be at least the size of poly_idxs
+    """
 
     #copy destinations
     result = torch.zeros(len(poly_idxs), dtype=torch.int32) 
@@ -175,6 +179,10 @@ def _balance_blocks(poly_idxs, intersection_counts):
 
 @torch.no_grad()
 def generate_polys(net, x_min, x_max, y_min, y_max):
+    """
+    Generates the polygones created by the neural network `net` over the area defined by (x_min, y_min) and (x_max, y_max).
+    Returns the points and poly_idxs defining the polygones based on the points array.
+    """
     torch.set_default_device('cuda')
 
     # gpu array's
@@ -203,12 +211,11 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             intersection_counts = torch.empty(len(poly_idxs), dtype=torch.int16)
             intersect_counter(poly_idxs,points, values, intersection_counts, layer_width, last_line)
                 
-
             # TODO maybe find intersections should stop after batchsize is reached
-            total_intersections = torch.sum(intersection_counts)                            
+            total_intersections = torch.sum(intersection_counts)
             dbg_print(f"total intersections: {total_intersections}")
             if total_intersections == 0:
-                break                
+                break
 
             dbg_print("balancing blocks")
             bin_edge_offsets = _balance_blocks(poly_idxs, intersection_counts) # reorganize blocks such that threads with similar workloads are grouped together
@@ -219,13 +226,13 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             last_len = len(poly_idxs)
 
             dbg_print("cutting polygone")                 
-            points, poly_idxs,last_line = cutting_kernel( points, 
+            points, poly_idxs, last_line = cutting_kernel( points, 
                             values, 
                             poly_idxs,
                             intersection_counts,
                             bin_edge_offsets,
                             layer_width,
-                            last_line)     
+                            last_line)
             
             dbg_print(f"last_line={last_line}")
             
@@ -234,13 +241,14 @@ def generate_polys(net, x_min, x_max, y_min, y_max):
             else:
                 more_lines = True
                 
-
-
     torch.set_default_device('cpu')
     return points.cpu().numpy(), poly_idxs.cpu().numpy()
 
     
 def plot_polys(points, poly_idxs):
+    """
+    Plots the polygones defined by the points and poly_idxs using matplotlib.
+    """
     import matplotlib.pyplot as plt
     lines = poly_idxs_to_lines(points,poly_idxs)
     for i,line in enumerate(lines):
@@ -250,6 +258,9 @@ def plot_polys(points, poly_idxs):
 
 
 def poly_idxs_to_lines(points,poly_idxs):
+    """
+    Converts poly_idxs to a list of lines defined by pairs of points.
+    """
     lines = []
     for poly in poly_idxs:
         start = _get_start(poly)
@@ -262,6 +273,10 @@ def poly_idxs_to_lines(points,poly_idxs):
 
 
 def poly_idxs_to_polys(points,poly_idxs):
+    """
+    Converts poly_idxs to a list of polygones defined by lists of points. More useful for further processing.
+    Than the kernel internal structure from poly_idxs.
+    """
     polys = []
     for poly in poly_idxs:
         start = _get_start(poly)
@@ -274,6 +289,9 @@ def poly_idxs_to_polys(points,poly_idxs):
 
 @jit('float32[:](float32[:,:], int32[:])')
 def get_volumes(points, poly_idxs):
+    """
+    Calculates the volumes of the polygones defined by points and poly_idxs.
+    """
     volumes = -np.ones(len(poly_idxs), dtype=np.float32)
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
@@ -301,7 +319,9 @@ def get_volumes(points, poly_idxs):
 
 @jit('float32(float32[:,:], int32[:], float32[:,:], float32)')
 def density_around_samples(points, poly_idxs, samples, kernel_scale):
-
+    """
+    Calculates a density score based on the distance of the polygones to the samples.
+    """
     total_density = 0
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
@@ -325,6 +345,10 @@ def density_around_samples(points, poly_idxs, samples, kernel_scale):
 
 @jit('int32(int32[:], int32)')
 def used_points_count(poly_idxs, length):
+    """
+    The kernel copies points to make memory contiguous. Thus some points might lose all references during kernel execution.
+    This function calculates how many points are still used by the polygones defined in poly_idxs
+    """
     used_mask = np.zeros(length, dtype=np.int32)
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
@@ -337,6 +361,10 @@ def used_points_count(poly_idxs, length):
 
 @jit('int32[:](int32[:], int32)')
 def used_points_mask(poly_idxs, length):
+    """
+    Same as used_points_count but returns a mask of used points instead of the count. This masks the points array returned by
+    generate_polys to only include the points that are still used by polygones.
+    """
     used_mask = np.zeros(length, dtype=np.int32)
     for i in range(len(poly_idxs)):
         start = poly_idxs[i] >> 5
