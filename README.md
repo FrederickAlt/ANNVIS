@@ -12,3 +12,6 @@ pip install git+https://zivgitlab.uni-muenster.de/f_altr02/annvis.git@v0.1.7#egg
 ## Examples ##
 
 The usuage is very simple, you can check examples in the examples folder.
+
+## The algorithm 
+![test](images/algo.svg)
