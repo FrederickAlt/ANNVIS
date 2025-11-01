@@ -231,7 +231,7 @@ __device__ inline void densify_points(poly_idx * poly_idxs, point* points, u_int
     u_int32_t moved_distance;
     int32_t invalid_block_start = -1, invalid_block_end = -1;
     
-    for(u_int32_t i = last_point_offset; i >= first_point_offset; i--){
+    for(int32_t i = last_point_offset; i >= first_point_offset; i--){
         if(!points[i].is_valid()){
             if(invalid_block_end == -1){ //new block beginning
                 invalid_block_start = i;
@@ -241,10 +241,11 @@ __device__ inline void densify_points(poly_idx * poly_idxs, point* points, u_int
                 invalid_block_start = i;
             }
         }
-        else if(invalid_block_start != -1){ //block ending
+        else if(invalid_block_start != -1 || i == first_point_offset){ //block ending or finished with all points (ending with invalid points)
             moved_distance = invalid_block_end - invalid_block_start + 1; //the end is inclusive so add 1
             for(u_int32_t j = invalid_block_end + 1; j <= last_point_offset; j++){ //move all points that follow
                 points[j - moved_distance] = points[j];
+                points[j].invalidate(); // invalidate old position as its duplicated now
             }
             invalid_block_start = -1;
             invalid_block_end = -1;
