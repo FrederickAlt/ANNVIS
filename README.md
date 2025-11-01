@@ -15,3 +15,7 @@ The usuage is very simple, you can check examples in the examples folder.
 
 ## The algorithm 
 ![test](images/algo.png)
+
+## TODO
+[] Test Cuda code again
+[] Upload to PyPI
