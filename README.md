@@ -17,5 +17,6 @@ The usuage is very simple, you can check examples in the examples folder.
 ![test](images/algo.png)
 
 ## TODO
-[] Test Cuda code again
-[] Upload to PyPI
+- [X] Unify repo
+- [ ] Test Cuda code again
+- [ ] Upload to PyPI
